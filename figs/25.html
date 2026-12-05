@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IPW 逆概率加权 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>IPW 逆概率加权 · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）第 5 期。与 PSM 同源（都基于倾向得分），但不做配对丢弃，而是用倾向得分的倒数给每个样本加权，把"分布失衡的观测数据"还原成"近似随机分组的伪人群"，直接算加权均值差 = ATE。核心假设：可观测性。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从失衡观测数据到加权伪人群</span>
+      <span class="fig-q">核心问题：<b>为什么"给样本加权"能模拟随机分组</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">观测数据里"高倾向人群"挤在处理组、"低倾向人群"挤在对照组；加权后，每个人按"被选中的概率倒数"重新计数，伪人群恢复平衡。</text>
+
+      <!-- 左：失衡观测 -->
+      <rect x="40" y="60" width="380" height="400" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#B91C1C">观测数据：分布失衡</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="128" font-weight="700">处理组（领券）里：</text>
+        <text x="75" y="156">高倾向人群多（本来就爱买）</text>
+        <text x="75" y="184">低倾向人群少（难拉新）</text>
+        <text x="60" y="228" font-weight="700">对照组（未领券）里：</text>
+        <text x="75" y="256">低倾向人群多</text>
+        <text x="75" y="284">高倾向人群少</text>
+        <text x="60" y="328" fill="#B91C1C" font-weight="700">→ 直接比均值：高倾向人群在两组权重不同，</text>
+        <text x="60" y="356" fill="#B91C1C">结果差里混着"人群结构差"</text>
+        <text x="60" y="396" fill="#64748B">PSM 思路：配对、丢弃不匹配的样本</text>
+      </g>
+
+      <!-- 中：权重 -->
+      <rect x="450" y="60" width="380" height="400" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="470" y="92" font-size="14" font-weight="700" fill="#B45309">IPW：按倾向得分倒数加权</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="470" y="128" font-weight="700">处理组权重：</text>
+        <text x="485" y="156" font-family="Cambria,serif">w = 1 / e(X)</text>
+        <text x="470" y="190" font-weight="700">对照组权重：</text>
+        <text x="485" y="218" font-family="Cambria,serif">w = 1 / (1 − e(X))</text>
+        <text x="470" y="260" fill="#15803D" font-weight="700">直觉：</text>
+        <text x="470" y="288">· 高倾向的处理者 e(X) 大 → 权重小</text>
+        <text x="470" y="316">（"本来就该被处理"，降权）</text>
+        <text x="470" y="344">· 低倾向的处理者 e(X) 小 → 权重大</text>
+        <text x="470" y="372">（"难得被处理"，放大它的代表性）</text>
+        <text x="470" y="408" fill="#64748B">→ 不丢弃样本，全部保留但重新加权</text>
+      </g>
+
+      <!-- 右：平衡伪人群 -->
+      <rect x="860" y="60" width="380" height="400" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="880" y="92" font-size="14" font-weight="700" fill="#15803D">加权后：伪人群平衡</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="880" y="128">两组在 X 分布上"长得一样"</text>
+        <text x="880" y="160" fill="#15803D" font-weight="700">→ 像随机分组（T 与 X 独立）</text>
+        <text x="880" y="200" fill="#15803D" font-weight="700">→ 加权均值差 = ATE</text>
+        <text x="880" y="240" fill="#64748B">伪人群：高/低倾向人群在两组比例相同</text>
+        <text x="880" y="272" fill="#64748B">不再靠"配对丢弃"，而是靠"重新计数"</text>
+        <text x="880" y="316" fill="#15803D">→ 保留全部样本，信息利用率高</text>
+      </g>
+
+      <!-- 箭头 -->
+      <line x1="420" y1="260" x2="450" y2="260" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <line x1="830" y1="260" x2="860" y2="260" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- 一句话本质 -->
+      <rect x="40" y="490" width="1200" height="100" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="525" font-size="14" font-weight="700" fill="#1D4ED8">IPW 的本质</text>
+      <text x="60" y="558" font-size="13" fill="#1E3A8A">观测数据里，每个人被分到处理组的概率是 e(X)；用 1/e(X) 当权重，等于把"被选中概率低的人"在分析里复制多份，让伪人群里两组在特征分布上完全一致——这就是"逆概率加权"。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>PSM 靠"配对+丢弃"找可比对照；IPW 靠"按被选中概率倒数加权"保留全部样本，把失衡人群"还原"成随机分布。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：倾向得分估计与权重构造</span>
+      <span class="fig-q">核心问题：<b>权重怎么算、什么决定它准不准</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 模块1：估计倾向得分 -->
+      <rect x="40" y="60" width="580" height="280" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#B45309">模块 A：估计倾向得分 e(X)</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="128" font-family="Cambria,serif">e(X) = P(T=1 | X)</text>
+        <text x="60" y="158" fill="#64748B">与 PSM 完全相同：用全部可测混杂 X 回归 T</text>
+        <text x="60" y="196" font-weight="700">注意：</text>
+        <text x="60" y="224">· 倾向得分模型预测准，权重才准</text>
+        <text x="60" y="252">· 可加交互项、非线性；可用 ML 模型</text>
+        <text x="60" y="288" fill="#B91C1C" font-weight="700">· 关键红线不变：所有混杂都必须可测、都进 X</text>
+        <text x="60" y="316" fill="#64748B">（与 PSM 共享同一可观测性假设）</text>
+      </g>
+
+      <!-- 模块2：构造权重 -->
+      <rect x="660" y="60" width="580" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="92" font-size="14" font-weight="700" fill="#1D4ED8">模块 B：构造 IPW 权重</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="680" y="128" font-weight="700">ATE 权重（估全体平均效应）：</text>
+        <text x="700" y="156" font-family="Cambria,serif">处理组：w = 1/e(X)</text>
+        <text x="700" y="184" font-family="Cambria,serif">对照组：w = 1/(1−e(X))</text>
+        <text x="680" y="220" font-weight="700">ATT 权重（估处理组平均效应）：</text>
+        <text x="700" y="248" font-family="Cambria,serif">处理组：w = 1</text>
+        <text x="700" y="276" font-family="Cambria,serif">对照组：w = e(X)/(1−e(X))</text>
+        <text x="680" y="312" fill="#15803D">→ 同一个 e(X)，ATE 和 ATT 权重公式不同</text>
+      </g>
+
+      <!-- 稳定权重 -->
+      <rect x="40" y="370" width="1200" height="250" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="60" y="402" font-size="14" font-weight="700" fill="#B91C1C">工程陷阱：极端权重（unstabilized weight）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="438">e(X) 接近 0 或 1 时，1/e(X) 或 1/(1−e(X)) 会爆炸：</text>
+        <text x="60" y="468" fill="#B91C1C" font-weight="700">· 一个低倾向处理者 e(X)=0.01 → 权重 100，相当于把 1 个人复制成 100 份</text>
+        <text x="60" y="498" fill="#B91C1C" font-weight="700">· 方差爆炸、估计极不稳定、对个别样本极度敏感</text>
+        <text x="60" y="534" fill="#15803D" font-weight="700">对策 1：稳定权重 stabilized weight</text>
+        <text x="75" y="562">处理组 w = P(T=1)/e(X)；对照组 w = P(T=0)/(1−e(X))（乘上处理率，缩小权重）</text>
+        <text x="60" y="596" fill="#15803D" font-weight="700">对策 2：权重截断 trimming（如把权重限制在 1%~99% 分位内）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>IPW 与 PSM 用同一个倾向得分；区别在权重公式和"ATE/ATT 不同口径"。极端权重是 IPW 的头号工程问题，必须稳定化或截断。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：加权均值差 = ATE</span>
+      <span class="fig-q">核心问题：<b>权重乘进去之后，怎么算出因果效应</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 加权均值公式 -->
+      <rect x="40" y="50" width="600" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#15803D">ATE 估计量：加权均值差</text>
+      <text x="60" y="124" font-size="15" font-family="Cambria,serif" fill="#166534">ATE = E_w[Y | T=1] − E_w[Y | T=0]</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="162" fill="#64748B">= 加权处理组平均结果 − 加权对照组平均结果</text>
+        <text x="60" y="196" font-weight="700">加权均值计算：</text>
+        <text x="75" y="224" font-family="Cambria,serif">E_w[Y|T=1] = Σ(wᵢ·Yᵢ) / Σ(wᵢ)，i∈处理组</text>
+        <text x="75" y="252" font-family="Cambria,serif">E_w[Y|T=0] = Σ(wᵢ·Yᵢ) / Σ(wᵢ)，i∈对照组</text>
+        <text x="60" y="290" fill="#64748B">加权后两组在伪人群里特征分布相同，</text>
+        <text x="60" y="318" fill="#15803D" font-weight="700">均值差无偏估计 T 对全体的平均因果效应 ATE</text>
+      </g>
+
+      <!-- 示意 -->
+      <rect x="660" y="50" width="580" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#B45309">示意（演示用示意数据：发券对进店率）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="680" y="120" fill="#64748B">未加权（直接比）：</text>
+        <text x="695" y="148">处理组进店率 35% vs 对照组 25% → 差 +10pp（含偏倚）</text>
+        <text x="680" y="188" fill="#15803D" font-weight="700">IPW 加权后：</text>
+        <text x="695" y="216">处理组加权进店率 31% vs 对照组 26% → ATE ≈ +5pp</text>
+        <text x="680" y="252" fill="#64748B">解读：</text>
+        <text x="695" y="280">高倾向人群在处理组被降权、低倾向处理者被放大后，</text>
+        <text x="695" y="308">两组结构拉平，真实净效应从虚高的 +10pp 修正到 +5pp</text>
+        <text x="680" y="340" fill="#B45309">→ IPW 估的是全体 ATE；PSM 估的通常是 ATT（口径不同）</text>
+      </g>
+
+      <!-- 计算流程 -->
+      <rect x="40" y="380" width="1200" height="240" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="412" font-size="14" font-weight="700" fill="#1D4ED8">标准计算流程</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="448">① 收集全部可测混杂 X，估计倾向得分 e(X)（Logistic 或 ML）</text>
+        <text x="60" y="478">② 按 ATE 或 ATT 口径构造权重；对极端权重做稳定化 / 截断</text>
+        <text x="60" y="508">③ 检查加权后两组平衡性：SMD 应全部 &lt; 0.1（同 PSM）</text>
+        <text x="60" y="538">④ 计算两组加权均值差 = ATE / ATT</text>
+        <text x="60" y="568">⑤ 报告自助法置信区间；对权重模型/截断点做敏感性分析</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>加权后两组特征分布拉平，均值差就是净因果效应。IPW 擅长估全体 ATE；PSM 更自然估 ATT。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：IPW vs PSM 与常见陷阱</span>
+      <span class="fig-q">核心问题：<b>IPW 和 PSM 到底差在哪、什么时候选哪个</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- IPW vs PSM -->
+      <rect x="40" y="50" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#0F766E">IPW vs PSM：同一倾向得分，两种使用方式</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="118" font-weight="700" fill="#1D4ED8">PSM（匹配）：</text>
+        <text x="200" y="118">按 e(X) 找最近邻配对，丢弃无对照样本；估 ATT 自然；样本量损失</text>
+        <text x="60" y="154" font-weight="700" fill="#B45309">IPW（加权）：</text>
+        <text x="200" y="154">按 1/e(X) 加权全部样本，不丢弃；估 ATE 自然；极端权重风险</text>
+        <text x="60" y="190" font-weight="700">共同点：</text>
+        <text x="200" y="190">都基于倾向得分定理；都依赖可观测性假设（混杂全可测）</text>
+        <text x="60" y="226" font-weight="700" fill="#15803D">工程组合：</text>
+        <text x="200" y="226">IPW 可与回归联用（doubly robust 双重稳健）：即使倾向模型或结果模型一个错，另一个对，估计仍无偏</text>
+        <text x="60" y="262" fill="#64748B">→ 想保留全部样本估全体 ATE：选 IPW；想干净配对看处理者 ATT：选 PSM；最稳：doubly robust</text>
+      </g>
+
+      <!-- 常见陷阱 -->
+      <rect x="40" y="360" width="580" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="392" font-size="14" font-weight="700" fill="#B91C1C">常见陷阱</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="428">· 不做权重稳定化/截断，极端权重让方差爆炸</text>
+        <text x="60" y="458">· 加权后不做平衡性检验，直接报 ATE</text>
+        <text x="60" y="488">· 倾向得分模型拟合差 → 权重系统性错</text>
+        <text x="60" y="518">· 把 ATE 当 ATT 解读（口径混淆）</text>
+        <text x="60" y="548">· 有未测混杂时硬做（与 PSM 同一命门）</text>
+      </g>
+
+      <!-- 方法定位 -->
+      <rect x="660" y="360" width="580" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="392" font-size="14" font-weight="700" fill="#1D4ED8">方法定位（阶段 3 全景）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="680" y="428">RCT：随机平衡一切，ATE 金标准</text>
+        <text x="680" y="460">DID：面板+平行趋势，控时不变混杂</text>
+        <text x="680" y="492">PSM：配对+丢弃，单期截面，估 ATT</text>
+        <text x="680" y="524" fill="#15803D" font-weight="700">IPW：加权+保留全部，单期截面，估 ATE，可双重稳健</text>
+        <text x="680" y="556">IV：有未测混杂时找外生工具，估 LATE</text>
+        <text x="680" y="592" fill="#64748B">→ IPW 与 PSM 是"同一倾向得分"的两种落地，按样本量/口径/稳健性选</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>IPW 和 PSM 同源不同法——IPW 加权保样本、估 ATE；PSM 配对丢样本、估 ATT。工程上 IPW 常与结果回归组成 doubly robust，是观察性数据里最稳的估计器之一。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 定位：</b>RCT → DID → PSM/IPW → IV。PSM 与 IPW 共用倾向得分定理，区别是"配对"还是"加权"。IPW 的工程命门是极端权重，必须稳定化或截断；理论上它能与结果模型组合成 doubly robust，是商业因果评估里最实用的估计器之一。
+  </div>
+
+</div>
+</body>
+</html>

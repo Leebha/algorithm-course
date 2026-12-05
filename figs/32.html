@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>前馈神经网络 MLP 与万能近似 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>前馈神经网络 MLP 与万能近似 · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 32 期。承接第 31 期激活函数，本期把多层全连接堆成完整网络。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：MLP 的三层骨架</span>
+      <span class="fig-q">核心问题：<b>MLP 由哪几层组成，数据怎么流</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">MLP = 输入层 → 若干隐藏层（全连接 + 激活）→ 输出层；数据只向前传播，不回环。</text>
+
+      <!-- 输入层 -->
+      <rect x="40" y="80" width="220" height="400" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="115" font-size="14" font-weight="700" fill="#1D4ED8">输入层</text>
+      <g font-size="12" fill="#1E3A8A">
+        <text x="60" y="145">x = [客流, 写字楼占比,</text>
+        <text x="60" y="165">　　竞品密度, 商圈类型,</text>
+        <text x="60" y="185">　　品牌客单, 业态类型]</text>
+      </g>
+      <g transform="translate(80,220)">
+        <circle cx="0" cy="0" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="50" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="100" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="150" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="200" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="250" r="14" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+      </g>
+      <text x="60" y="460" font-size="12" fill="#64748B">维度 d_in ≈ 20~100</text>
+
+      <!-- 隐藏层1 -->
+      <rect x="340" y="80" width="220" height="400" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="360" y="115" font-size="14" font-weight="700" fill="#0F766E">隐藏层 1</text>
+      <g font-size="12" fill="#134E4A">
+        <text x="360" y="145">h₁ = σ(W₁·x + b₁)</text>
+        <text x="360" y="170">全连接 + ReLU/GELU</text>
+      </g>
+      <g transform="translate(380,220)">
+        <circle cx="0" cy="0" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="40" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="80" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="120" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="160" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="200" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="240" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+      </g>
+      <text x="360" y="460" font-size="12" fill="#64748B">维度 d_hidden ≈ 64~512</text>
+
+      <!-- 隐藏层2 -->
+      <rect x="640" y="80" width="220" height="400" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="660" y="115" font-size="14" font-weight="700" fill="#0F766E">隐藏层 2</text>
+      <g font-size="12" fill="#134E4A">
+        <text x="660" y="145">h₂ = σ(W₂·h₁ + b₂)</text>
+        <text x="660" y="170">全连接 + ReLU/GELU</text>
+      </g>
+      <g transform="translate(680,220)">
+        <circle cx="0" cy="0" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="50" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="100" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="150" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+        <circle cx="0" cy="200" r="14" fill="#fff" stroke="#0F766E" stroke-width="1.5"/>
+      </g>
+      <text x="660" y="460" font-size="12" fill="#64748B">维度 d_hidden ≈ 32~128</text>
+
+      <!-- 输出层 -->
+      <rect x="940" y="80" width="220" height="400" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="960" y="115" font-size="14" font-weight="700" fill="#15803D">输出层</text>
+      <g font-size="12" fill="#166534">
+        <text x="960" y="145">ŷ = W₃·h₂ + b₃</text>
+        <text x="960" y="170">线性输出（无激活）</text>
+      </g>
+      <g transform="translate(1050,280)">
+        <circle cx="0" cy="0" r="16" fill="#fff" stroke="#15803D" stroke-width="2"/>
+        <text x="-6" y="5" font-size="13" fill="#15803D">ŷ</text>
+      </g>
+      <text x="960" y="460" font-size="12" fill="#64748B">维度 d_out = 1（CVR）</text>
+
+      <!-- 箭头 -->
+      <line x1="260" y1="280" x2="340" y2="280" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="560" y1="280" x2="640" y2="280" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="860" y1="280" x2="940" y2="280" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+
+      <!-- 注释 -->
+      <rect x="40" y="520" width="1120" height="160" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="555" font-size="14" font-weight="700" fill="#B45309">关键约束</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="590">· 全连接：上一层每个神经元都连到下一层每个神经元（没有局部卷积、没有时间循环）</text>
+        <text x="60" y="620">· 前馈：数据只向前，不回环；这是它和 RNN/Transformer 的根本区别</text>
+        <text x="60" y="650">· 隐藏层数量 = 深度；隐藏层宽度 = 神经元数；二者共同决定模型容量</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>MLP = 输入 + 隐藏层（全连接+激活）+ 输出；数据单向流动，不回环。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：每层内部做什么</span>
+      <span class="fig-q">核心问题：<b>一个神经元的计算流程</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 神经元放大 -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">单个神经元的两步计算</text>
+      <g transform="translate(80,120)">
+        <rect x="0" y="0" width="180" height="60" rx="8" fill="#fff" stroke="#1D4ED8" stroke-width="1.5"/>
+        <text x="20" y="35" font-size="13" fill="#1D4ED8">z = W·x + b</text>
+        <text x="200" y="35" font-size="16" fill="#0F766E">→</text>
+        <rect x="240" y="0" width="180" height="60" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+        <text x="260" y="35" font-size="13" fill="#0F766E">a = σ(z)</text>
+      </g>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="230">· W：权重矩阵，形状 (下一层维度, 上一层维度)</text>
+        <text x="60" y="258">· b：偏置向量，形状 (下一层维度,)</text>
+        <text x="60" y="286">· σ：激活函数（ReLU/GELU/SiLU，第 31 期讲过）</text>
+        <text x="60" y="320">· 矩阵化：对整层做一次 W·x，不需要逐神经元循环</text>
+      </g>
+
+      <!-- 输出层特殊 -->
+      <rect x="660" y="50" width="580" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="85" font-size="14" font-weight="700" fill="#15803D">输出层按任务选择</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="680" y="125">· 回归（CVR 预测）：线性输出 ŷ = W·h + b，不加激活</text>
+        <text x="680" y="160">· 二分类：Sigmoid，输出 (0,1) 概率</text>
+        <text x="680" y="195">· 多分类：Softmax，输出各类概率和为 1</text>
+        <text x="680" y="240" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="680" y="270">预测位置×品牌转化率 = 回归任务 → 输出层线性，</text>
+        <text x="680" y="295">损失用 MSE（第 10 期讲过）。</text>
+      </g>
+
+      <!-- 宽度与深度选择 -->
+      <rect x="40" y="400" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#0F766E">工程实践：宽度 vs 深度怎么选</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="470">· 表格数据（特征 20~200 维）：2~3 个隐藏层，每层 64~256 维，足够</text>
+        <text x="60" y="500">· 不要盲目堆层数：表格 MLP 超过 4 层后收益骤减，反而容易过拟合</text>
+        <text x="60" y="530">· 宽度优先于深度：先加宽（256→512），不够再加层；这是 ResNet 之前的经验</text>
+        <text x="60" y="560">· 参数量估算：d_in×d_hidden + d_hidden×d_hidden + d_hidden×d_out</text>
+        <text x="60" y="595" fill="#B45309" font-weight="700">门店举例：输入 30 维 → 隐藏层 128 → 隐藏层 64 → 输出 1，总参数 ≈ 30×128 + 128×64 + 64×1 ≈ 1.2 万。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>每层 = 线性加权 W·x+b + 非线性激活 σ；输出层按任务选；表格 MLP 用 2~3 层、64~256 维足够。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：张量维度流动</span>
+      <span class="fig-q">核心问题：<b>一个 batch 的数据怎么从 30 维变成 1 维</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 数据流 -->
+      <rect x="40" y="60" width="1200" height="180" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="95" font-size="14" font-weight="700" fill="#1D4ED8">前向数据流（batch_size = 256）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="135">X ∈ ℝ²⁵⁶ˣ³⁰　　　（256 个位置×品牌配对，每个 30 维特征）</text>
+        <text x="60" y="170">→ W₁∈ℝ³⁰ˣ¹²⁸, b₁∈ℝ¹²⁸　→ Z₁ = X·W₁+b₁ ∈ ℝ²⁵⁶ˣ¹²⁸　→ A₁ = ReLU(Z₁)</text>
+        <text x="60" y="205">→ W₂∈ℝ¹²⁸ˣ⁶⁴, b₂∈ℝ⁶⁴　　→ Z₂ = A₁·W₂+b₂ ∈ ℝ²⁵⁶ˣ⁶⁴　→ A₂ = ReLU(Z₂)</text>
+        <text x="60" y="235" fill="#15803D" font-weight="700">→ W₃∈ℝ⁶⁴ˣ¹, b₃∈ℝ¹　　　→ Ŷ = A₂·W₃+b₃ ∈ ℝ²⁵⁶ˣ¹　（256 个预测转化率）</text>
+      </g>
+
+      <!-- 损失 -->
+      <rect x="40" y="270" width="1200" height="130" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="305" font-size="14" font-weight="700" fill="#B45309">损失函数</text>
+      <text x="60" y="345" font-family="Cambria,serif" font-size="16" fill="#92400E">L = (1/256) · Σᵢ (ŷᵢ − yᵢ)²　（MSE，第 10 期）</text>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="380">· ŷᵢ：模型预测的第 i 个位置×品牌转化率；yᵢ：真实观测转化率</text>
+      </g>
+
+      <!-- 关键直觉 -->
+      <rect x="40" y="430" width="590" height="250" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="465" font-size="14" font-weight="700" fill="#15803D">几何直觉：逐层压缩 + 弯曲</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="500">· 30 维输入 → 128 维隐藏：升维，把原始特征</text>
+        <text x="60" y="525">　展开成更高维的"中间特征空间"</text>
+        <text x="60" y="555">· 128 → 64：压缩，挑选有用的方向</text>
+        <text x="60" y="585">· 64 → 1：最终投影到转化率标量</text>
+        <text x="60" y="620" fill="#15803D" font-weight="700">每一步 ReLU 都在掰弯空间，</text>
+        <text x="60" y="645" fill="#15803D" font-weight="700">让原本线性不可分的关系变得可分。</text>
+      </g>
+
+      <!-- 与线性回归对比 -->
+      <rect x="650" y="430" width="590" height="250" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="670" y="465" font-size="14" font-weight="700" fill="#B91C1C">和第 1 期线性回归的区别</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="670" y="500">· 线性回归：ŷ = W·x + b，一条直线</text>
+        <text x="670" y="530">· MLP：ŷ = W₃·σ(W₂·σ(W₁·x+b₁)+b₂)+b₃</text>
+        <text x="670" y="560">· 区别：多了隐藏层和激活函数</text>
+        <text x="670" y="595">· 表达能力：MLP 可以拟合任意连续曲面，</text>
+        <text x="670" y="620">　线性回归只能拟合平面</text>
+        <text x="670" y="655" fill="#B91C1C" font-weight="700">代价：参数多、需要更多数据、训练更慢</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>30 维特征 → 128 → 64 → 1；每层一次矩阵乘法 + 一次激活；MSE 算损失。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：万能近似定理与实践边界</span>
+      <span class="fig-q">核心问题：<b>为什么一个隐藏层理论上够，实践中却要堆更深</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 定理 -->
+      <rect x="40" y="50" width="1200" height="180" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">万能近似定理（Cybenko 1989 / Hornik 1991）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">陈述：只要隐藏层足够宽（神经元足够多），单隐藏层 MLP + 任何非常数非线性激活，</text>
+        <text x="60" y="148">就能以任意精度逼近闭区间上的任意连续函数。</text>
+        <text x="60" y="185" fill="#B45309" font-weight="700">理论含义：一个隐藏层就够了。但实践中没人这么做——因为"足够宽"可能宽到不切实际。</text>
+      </g>
+
+      <!-- 宽 vs 深 -->
+      <rect x="40" y="260" width="590" height="420" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="295" font-size="14" font-weight="700" fill="#0F766E">为什么实践中要深不要宽</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="330">· 理论：单隐藏层 100 万个神经元能拟合任何函数</text>
+        <text x="60" y="360">· 实践：100 万神经元参数爆炸、训练极慢、过拟合</text>
+        <text x="60" y="390">· 更深更窄：3 层 × 128 维，参数少 100 倍，</text>
+        <text x="60" y="415">　表达能力却远超单隐藏层 1 万神经元</text>
+        <text x="60" y="455" fill="#64748B">直觉：</text>
+        <text x="60" y="485">第 1 层学低级特征（客流大小、距离）；</text>
+        <text x="60" y="510">第 2 层学组合特征（写字楼×精品咖啡匹配度）；</text>
+        <text x="60" y="535">第 3 层学决策（转化率高低）。</text>
+        <text x="60" y="575" fill="#0F766E" font-weight="700">深度 = 特征层级抽象；宽度 = 平行尝试。</text>
+        <text x="60" y="605" fill="#0F766E" font-weight="700">现代深度学习靠深度堆叠，不是靠宽度。</text>
+        <text x="60" y="645" fill="#B91C1C" font-weight="700">但表格数据例外：2~3 层足够，堆深反而过拟合。</text>
+      </g>
+
+      <!-- 选型对比 -->
+      <rect x="650" y="260" width="590" height="420" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="670" y="295" font-size="14" font-weight="700" fill="#B45309">MLP vs 线性回归 vs GBDT（表格场景）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="670" y="330">· 线性回归（第 1 期）：基线，最快，可解释</text>
+        <text x="670" y="360">· GBDT / XGBoost / LightGBM（7-9 期）：</text>
+        <text x="680" y="385">　表格数据默认王者，处理类别特征强，</text>
+        <text x="680" y="410">　不需要归一化，训练快</text>
+        <text x="670" y="445">· MLP：适合高维稀疏特征（Embedding）、</text>
+        <text x="680" y="470">　需要端到端学习、有大量数据时</text>
+        <text x="670" y="510" fill="#B45309" font-weight="700">门店转化率预测选型建议：</text>
+        <text x="670" y="540">· 特征是稠密数值（客流、距离）→ GBDT 优先</text>
+        <text x="670" y="565">· 特征包含大量 ID Embedding（位置/品牌）→ MLP</text>
+        <text x="670" y="590">· 工业界标配：GBDT 做主干 + MLP 做 Embedding 拼接</text>
+        <text x="670" y="630" fill="#15803D" font-weight="700">→ MLP 不是万能，但它是所有深度模型的积木。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>万能近似定理保证一个隐藏层够，但实践中"宽到不切实际"；深层窄网络更高效；表格场景 GBDT 仍是王者，MLP 适合 Embedding 融合。</div>
+  </div>
+
+</div>
+</body>
+</html>

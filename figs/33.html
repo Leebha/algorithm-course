@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>反向传播 Backprop 与链式法则 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>反向传播 Backprop 与链式法则 · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 33 期。承接第 32 期 MLP，本期讲清楚神经网络怎么"学"——反向传播。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：神经网络训练的闭环</span>
+      <span class="fig-q">核心问题：<b>一个训练步在做什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrT" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+        <marker id="arrB" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#1D4ED8"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">一个训练步 = 前向算损失 → 反向算梯度 → 梯度下降更新权重；重复直到收敛。</text>
+
+      <!-- 前向 -->
+      <rect x="60" y="80" width="260" height="180" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="80" y="115" font-size="14" font-weight="700" fill="#0F766E">① 前向传播</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="80" y="145">输入 X（30 维特征）</text>
+        <text x="80" y="170">→ 隐藏层 → 输出 ŷ</text>
+        <text x="80" y="195">→ 对比真实 y</text>
+        <text x="80" y="225" fill="#15803D" font-weight="700">→ 得到损失 L</text>
+      </g>
+
+      <!-- 反向 -->
+      <rect x="400" y="80" width="260" height="180" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="420" y="115" font-size="14" font-weight="700" fill="#1D4ED8">② 反向传播</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="420" y="145">从 L 出发，逐层往回</text>
+        <text x="420" y="170">算 ∂L/∂W（每个权重的梯度）</text>
+        <text x="420" y="195">用链式法则：</text>
+        <text x="420" y="220" font-family="Cambria,serif">∂L/∂W = ∂L/∂ŷ · ∂ŷ/∂W</text>
+      </g>
+
+      <!-- 更新 -->
+      <rect x="740" y="80" width="260" height="180" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="760" y="115" font-size="14" font-weight="700" fill="#B45309">③ 梯度下降更新</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="760" y="145">W ← W − η · ∂L/∂W</text>
+        <text x="760" y="170">η = 学习率（第 27 期）</text>
+        <text x="760" y="195">每个权重都往"让 L 变小"</text>
+        <text x="760" y="220">的方向挪一小步</text>
+      </g>
+
+      <!-- 循环箭头 -->
+      <path d="M 1000 170 Q 1150 170 1150 300 Q 1150 430 1000 430 L 320 430 Q 150 430 150 300 L 150 260"
+            fill="none" stroke="#B91C1C" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrB)"/>
+      <text x="580" y="460" font-size="13" fill="#B91C1C" font-weight="700">重复：一个 batch 接一个 batch，直到 L 不再下降</text>
+
+      <!-- 门店场景举例 -->
+      <rect x="60" y="500" width="1160" height="180" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="80" y="535" font-size="14" font-weight="700" fill="#15803D">门店 CVR 预测场景举例</text>
+      <g font-size="13" fill="#166534">
+        <text x="80" y="570">· 前向：输入某个位置×品牌配对的 30 维特征 → MLP 输出预测转化率 ŷ = 8%，真实值 y = 12%</text>
+        <text x="80" y="600">· 损失：L = (8% − 12%)² = 0.0016（MSE）</text>
+        <text x="80" y="630">· 反向：算出每个权重往哪个方向调，能让 ŷ 从 8% 往 12% 靠</text>
+        <text x="80" y="660">· 更新：所有权重朝"提高这个样本预测值"的方向微调一点；下一个 batch 换一组样本，再调</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>训练 = 前向算损失 → 反向算梯度 → 更新权重 → 循环；反向传播是"算梯度"的算法。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：链式法则的直觉</span>
+      <span class="fig-q">核心问题：<b>梯度怎么从输出层"传"回输入层</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrR" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#B45309"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">链式法则：复合函数求导 = 各段导数相乘。从损失往回，一层一层乘。</text>
+
+      <!-- 计算图 -->
+      <g font-size="13" fill="#1E3A8A">
+        <text x="80" y="90" font-weight="700">计算图：</text>
+      </g>
+
+      <!-- 节点 -->
+      <g font-size="13">
+        <circle cx="120" cy="160" r="22" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="113" y="165" fill="#1D4ED8">x</text>
+        <circle cx="260" cy="160" r="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+        <text x="247" y="165" fill="#0F766E">z₁</text>
+        <circle cx="400" cy="160" r="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+        <text x="387" y="165" fill="#0F766E">a₁</text>
+        <circle cx="540" cy="160" r="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+        <text x="527" y="165" fill="#0F766E">z₂</text>
+        <circle cx="680" cy="160" r="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+        <text x="667" y="165" fill="#0F766E">a₂</text>
+        <circle cx="820" cy="160" r="22" fill="#F0FDF4" stroke="#15803D" stroke-width="2"/>
+        <text x="813" y="165" fill="#15803D">ŷ</text>
+        <circle cx="960" cy="160" r="22" fill="#FEF2F2" stroke="#B91C1C" stroke-width="2"/>
+        <text x="953" y="165" fill="#B91C1C">L</text>
+      </g>
+      <!-- 前向箭头 -->
+      <g stroke="#0F766E" stroke-width="2" fill="none" marker-end="url(#arrT)">
+        <line x1="142" y1="160" x2="238" y2="160"/>
+        <line x1="282" y1="160" x2="378" y2="160"/>
+        <line x1="422" y1="160" x2="518" y2="160"/>
+        <line x1="562" y1="160" x2="658" y2="160"/>
+        <line x1="702" y1="160" x2="798" y2="160"/>
+        <line x1="842" y1="160" x2="938" y2="160"/>
+      </g>
+
+      <!-- 反向箭头 -->
+      <g stroke="#1D4ED8" stroke-width="2" fill="none" marker-end="url(#arrB)" stroke-dasharray="4,3">
+        <line x1="960" y1="220" x2="140" y2="220"/>
+      </g>
+      <text x="450" y="245" font-size="13" fill="#1D4ED8" font-weight="700">↑ 反向：∂L/∂L=1 出发，逐层往回乘 ∂（图里每一段的导数）</text>
+
+      <!-- 公式 -->
+      <rect x="60" y="290" width="1160" height="180" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="80" y="325" font-size="14" font-weight="700" fill="#B45309">链式法则在这个计算图上的展开</text>
+      <g font-size="14" fill="#92400E" font-family="Cambria,serif">
+        <text x="80" y="365">∂L/∂ŷ = 2(ŷ − y)　（MSE 导数）</text>
+        <text x="80" y="395">∂L/∂a₂ = ∂L/∂ŷ · ∂ŷ/∂a₂ = ∂L/∂ŷ · W₃</text>
+        <text x="80" y="425">∂L/∂z₂ = ∂L/∂a₂ · σ'(z₂)　（乘激活函数导数）</text>
+        <text x="80" y="455">∂L/∂a₁ = ∂L/∂z₂ · W₂；　∂L/∂z₁ = ∂L/∂a₁ · σ'(z₁)；　依此类推</text>
+      </g>
+
+      <!-- 直觉 -->
+      <rect x="60" y="500" width="1160" height="180" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="80" y="535" font-size="14" font-weight="700" fill="#0F766E">直觉：梯度是怎么"流"回去的</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="80" y="570">· 损失 L 在最右端，它对自己的导数 = 1</text>
+        <text x="80" y="600">· 每往回走一层，就乘上这一层的"导数"：线性层乘 W，激活层乘 σ'(z)</text>
+        <text x="80" y="630">· 每一层权重的梯度 = 传到这一层的梯度 × 它自己的输入（外积）</text>
+        <text x="80" y="660" fill="#B45309">本质：反向传播不是魔法，就是链式法则在计算图上的一次高效遍历；每个中间结果只算一次，复用。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>前向算出来的中间量（z₁, a₁, z₂, a₂）都缓存下来，反向时直接拿来用，避免重复计算。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：两层 MLP 的完整反向推导</span>
+      <span class="fig-q">核心问题：<b>每个权重 W 的梯度具体怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 网络结构 -->
+      <rect x="40" y="50" width="1200" height="120" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">网络：X(30) → W₁(30×128) → ReLU → W₂(128×64) → ReLU → W₃(64×1) → ŷ；损失 MSE</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="115">前向缓存：z₁ = X·W₁+b₁；a₁ = ReLU(z₁)；z₂ = a₁·W₂+b₂；a₂ = ReLU(z₂)；ŷ = a₂·W₃+b₃</text>
+        <text x="60" y="145">损失：L = (1/N)·Σ(ŷ − y)²</text>
+      </g>
+
+      <!-- 输出层梯度 -->
+      <rect x="40" y="200" width="590" height="220" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="235" font-size="14" font-weight="700" fill="#15803D">① 输出层 W₃ 的梯度</text>
+      <g font-size="13" fill="#166534" font-family="Cambria,serif">
+        <text x="60" y="275">∂L/∂ŷ = (2/N)(ŷ − y)　形状 (N,1)</text>
+        <text x="60" y="305">∂L/∂W₃ = a₂ᵀ · ∂L/∂ŷ　形状 (64,1)</text>
+        <text x="60" y="335">∂L/∂b₃ = sum(∂L/∂ŷ, axis=0)　形状 (1,)</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="380">· a₂ᵀ 是缓存的隐藏层输出；外积一次性算出 64 个权重梯度</text>
+      </g>
+
+      <!-- 隐藏层2梯度 -->
+      <rect x="650" y="200" width="590" height="220" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="235" font-size="14" font-weight="700" fill="#0F766E">② 隐藏层 2：W₂ 的梯度</text>
+      <g font-size="13" fill="#134E4A" font-family="Cambria,serif">
+        <text x="670" y="275">∂L/∂a₂ = ∂L/∂ŷ · W₃ᵀ　形状 (N,64)</text>
+        <text x="670" y="305">∂L/∂z₂ = ∂L/∂a₂ ⊙ 𝟙(z₂&gt;0)　（ReLU 导数）</text>
+        <text x="670" y="335">∂L/∂W₂ = a₁ᵀ · ∂L/∂z₂　形状 (128,64)</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="670" y="380">· ⊙ 是逐元素乘；𝟙(z₂&gt;0) 是 ReLU 的导数（z₂&gt;0 为 1，否则 0）</text>
+      </g>
+
+      <!-- 隐藏层1梯度 -->
+      <rect x="40" y="450" width="590" height="230" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="485" font-size="14" font-weight="700" fill="#0F766E">③ 隐藏层 1：W₁ 的梯度</text>
+      <g font-size="13" fill="#134E4A" font-family="Cambria,serif">
+        <text x="60" y="525">∂L/∂a₁ = ∂L/∂z₂ · W₂ᵀ　形状 (N,128)</text>
+        <text x="60" y="555">∂L/∂z₁ = ∂L/∂a₁ ⊙ 𝟙(z₁&gt;0)　（ReLU 导数）</text>
+        <text x="60" y="585">∂L/∂W₁ = Xᵀ · ∂L/∂z₁　形状 (30,128)</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="630">· 输入层 X 的梯度也能算出来，但我们不需要——X 是数据，不可学</text>
+      </g>
+
+      <!-- 更新 -->
+      <rect x="650" y="450" width="590" height="230" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="670" y="485" font-size="14" font-weight="700" fill="#B45309">④ 更新所有权重</text>
+      <g font-size="13" fill="#92400E" font-family="Cambria,serif">
+        <text x="670" y="525">W₃ ← W₃ − η · ∂L/∂W₃</text>
+        <text x="670" y="555">W₂ ← W₂ − η · ∂L/∂W₂</text>
+        <text x="670" y="585">W₁ ← W₁ − η · ∂L/∂W₁</text>
+        <text x="670" y="620" font-size="12.5">（b 同理，用偏置梯度更新）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>每一层的梯度 = 上一层传回来的梯度 × 该层输入（外积）；形状严格对齐；矩阵乘法天然并行。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：为什么反向传播可行，以及它的坑</span>
+      <span class="fig-q">核心问题：<b>和数值梯度比，它快在哪；为什么会梯度消失/爆炸</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- vs 数值梯度 -->
+      <rect x="40" y="50" width="590" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">反向传播 vs 数值梯度（有限差分）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">· 数值梯度：对每个权重 Wᵢ 加一个小扰动 ε，</text>
+        <text x="80" y="145">算 (L(Wᵢ+ε) − L(Wᵢ))/ε；N 个权重就要前向 N+1 次</text>
+        <text x="60" y="180">· 反向传播：前向 1 次 + 反向 1 次，拿到所有权重梯度</text>
+        <text x="60" y="210">· 一个 1 万参数的 MLP，数值梯度要跑 1 万次前向；</text>
+        <text x="80" y="235">反向传播跑 1 次前向 + 1 次反向 = 约 2 倍前向开销</text>
+        <text x="60" y="270" fill="#B45309" font-weight="700">这就是为什么深度学习在 1986 年 Rumelhart 提出反向传播后才真正起飞——</text>
+        <text x="60" y="295" fill="#B45309" font-weight="700">没有它，百万级参数根本训不动。</text>
+      </g>
+
+      <!-- 梯度消失/爆炸 -->
+      <rect x="650" y="50" width="590" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#B91C1C">梯度消失 / 爆炸：链式法则的副作用</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="670" y="120">· 深层网络反向时，梯度是一串连乘：</text>
+        <text x="690" y="150" font-family="Cambria,serif">∏ ∂fᵢ/∂zᵢ · Wᵢ</text>
+        <text x="670" y="185">· 如果每段导数 &lt; 1（Sigmoid 两端接近 0），</text>
+        <text x="690" y="210">连乘几十层 → 梯度趋近 0（梯度消失），浅层学不动</text>
+        <text x="670" y="240">· 如果每段导数 &gt; 1，连乘 → 梯度爆炸，权重飞掉</text>
+        <text x="670" y="275" fill="#15803D" font-weight="700">· ReLU 缓解消失（正值导数=1）；</text>
+        <text x="670" y="300" fill="#15803D" font-weight="700">· BatchNorm（第 34 期）/ 残差连接 / 梯度裁剪治爆炸。</text>
+      </g>
+
+      <!-- 工程要点 -->
+      <rect x="40" y="360" width="1200" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="395" font-size="14" font-weight="700" fill="#15803D">门店 CVR 模型训练时的工程要点</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="430">· 前向缓存：z₁、a₁、z₂、a₂ 必须保留到反向，显存/内存占用约等于前向激活的大小</text>
+        <text x="60" y="460">· Batch 归一：一次算 256 个样本的梯度取平均，比单样本稳；这就是 mini-batch SGD</text>
+        <text x="60" y="490">· 学习率 η 太大 → 震荡不收敛；太小 → 收敛慢；第 35 期讲 Adam 自适应学习率</text>
+        <text x="60" y="520">· 梯度检查（Gradient Check）：上线前用数值梯度抽查几个权重的反向梯度是否一致，</text>
+        <text x="80" y="545">这是排查反向传播代码 bug 的标准手段</text>
+        <text x="60" y="580" fill="#B45309" font-weight="700">· 你不需要手写反向传播：PyTorch 用 torch.autograd，定义好前向，backward() 自动算。</text>
+        <text x="60" y="610" fill="#B45309" font-weight="700">· 但理解链式法则是排查"梯度消失、不收敛、loss NaN"这类问题的前提。</text>
+        <text x="60" y="650" fill="#1D4ED8" font-weight="700">→ 反向传播是深度学习的"发动机"；后续 BatchNorm、Adam、残差连接都是在给这个发动机调优。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>反向传播 = 链式法则在计算图上的一次高效遍历；比数值梯度快 N 倍；深层会梯度消失/爆炸，靠 ReLU/BatchNorm/残差缓解。</div>
+  </div>
+
+</div>
+</body>
+</html>

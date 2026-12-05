@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>注意力机制 Attention 与 seq2seq · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>注意力机制 Attention 与 seq2seq · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 39 期。承接 RNN/LSTM，本期讲 Attention 如何解决 seq2seq 的"固定向量瓶颈"，也是 Transformer 的起源。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：seq2seq 与它的瓶颈</span>
+      <span class="fig-q">核心问题：<b>为什么把整个序列压成一个向量会出问题</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">seq2seq = Encoder（编码输入）→ 一个固定向量 C → Decoder（解码输出）</text>
+
+      <!-- 传统seq2seq -->
+      <rect x="40" y="60" width="590" height="380" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="95" font-size="14" font-weight="700" fill="#B91C1C">传统 seq2seq：固定向量瓶颈</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="130">· Encoder：读完整句，最后一个隐藏状态 h_T</text>
+        <text x="60" y="155">　把 h_T 当作"整句的语义摘要"向量 C</text>
+        <text x="60" y="180">· Decoder：只拿 C 当输入，逐词生成翻译</text>
+        <text x="60" y="215" fill="#B45309" font-weight="700">痛点：</text>
+        <text x="60" y="245">· 整句话的语义压缩成一个固定长度的向量</text>
+        <text x="60" y="270">· 句子一长，前面的信息就丢了</text>
+        <text x="60" y="295">· 翻译长句时，模型记不住开头说了什么</text>
+        <text x="60" y="330" fill="#B45309" font-weight="700">门店场景类比：</text>
+        <text x="60" y="360">· 要预测某位置开某品牌店的 CVR</text>
+        <text x="60" y="385">· 把周边 100 个品牌的信息压成一个 64 维向量</text>
+        <text x="60" y="410">　→ 每个品牌的信息都被稀释，谁和谁最相关完全不知道</text>
+      </g>
+
+      <!-- Attention的解决思路 -->
+      <rect x="650" y="60" width="590" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="95" font-size="14" font-weight="700" fill="#15803D">Attention：动态"看"输入序列的所有位置</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="130">· Decoder 每一步，不再只看固定向量 C</text>
+        <text x="670" y="155">· 而是回头"看"Encoder 的所有隐藏状态 h_1...h_T</text>
+        <text x="670" y="180">· 给每个位置打一个权重（注意力分数）</text>
+        <text x="670" y="205">· 加权汇总成这一步的上下文向量</text>
+        <text x="670" y="240" fill="#0F766E" font-weight="700">直觉：</text>
+        <text x="670" y="270">· 翻译"I love coffee"→"我 爱 咖啡"</text>
+        <text x="670" y="295">　生成"咖啡"时，注意力集中在 "coffee" 这个词</text>
+        <text x="670" y="320">· 不是所有输入都一样重要，动态加权</text>
+        <text x="670" y="355" fill="#15803D" font-weight="700">门店场景：</text>
+        <text x="670" y="385">· 预测某位置开咖啡店的 CVR</text>
+        <text x="670" y="410">　→ 动态关注周边 3 个写字楼品牌（权重高）</text>
+        <text x="670" y="435">　→ 远处的服装店、药店权重低</text>
+      </g>
+
+      <!-- 对比 -->
+      <rect x="40" y="470" width="1200" height="220" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="505" font-size="14" font-weight="700" fill="#1D4ED8">一句话对比</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="540">· 传统 seq2seq：Encoder 把所有信息压成一个向量，Decoder 只能"盲猜"</text>
+        <text x="60" y="570">· Attention seq2seq：Decoder 每一步都能"回头看"输入序列，动态选择最相关的部分</text>
+        <text x="60" y="605" fill="#B45309" font-weight="700">历史意义：</text>
+        <text x="60" y="635">　Attention 最初是为了改进机器翻译的 seq2seq（Bahdanau 2014, Luong 2015）</text>
+        <text x="60" y="665" fill="#15803D" font-weight="700">　→ 后来发现 Attention 本身就足够强，不需要 RNN 了——这就是 Transformer（第 41 期）。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>传统 seq2seq 把整个序列压成一个固定向量，长序列信息丢失；Attention 让 Decoder 每一步动态加权看所有输入位置。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：Attention 加权汇总机制</span>
+      <span class="fig-q">核心问题：<b>一个注意力分数是怎么算出来的</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 输入 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">Attention 的三个角色：Query / Key / Value</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120" fill="#B45309" font-weight="700">类比：图书馆检索</text>
+        <text x="60" y="150">· Query（查询）：你现在想找什么</text>
+        <text x="60" y="175">　→ Decoder 当前的隐藏状态 h_t</text>
+        <text x="60" y="200">· Key（索引）：每本书的书名标签</text>
+        <text x="60" y="225">　→ Encoder 每个位置的隐藏状态 h_1...h_T</text>
+        <text x="60" y="250">· Value（内容）：每本书的正文</text>
+        <text x="60" y="275">　→ Encoder 每个位置的实际信息</text>
+        <text x="60" y="310" fill="#B45309" font-weight="700">计算流程：</text>
+        <text x="60" y="340">① 用 Query 和每个 Key 算相似度（点积）</text>
+        <text x="60" y="365">② softmax 归一化成权重（加起来=1）</text>
+        <text x="60" y="390">③ 用权重对所有 Value 加权求和</text>
+        <text x="60" y="425" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="455">· Query = "我要预测这个位置开咖啡店的 CVR"</text>
+        <text x="60" y="480">· Key = 周边每个品牌的标签（写字楼/餐饮/零售...）</text>
+        <text x="60" y="505">· Value = 周边每个品牌的实际客流/转化数据</text>
+        <text x="60" y="530">· 相似度高的（写字楼）权重高，被重点参考</text>
+        <text x="60" y="570" fill="#15803D" font-weight="700">→ Attention = 动态检索：当前最需要参考哪些位置的信息。</text>
+      </g>
+
+      <!-- 加权过程 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">加权汇总的直觉</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120">假设周边有 5 个品牌：</text>
+        <text x="670" y="150">　品牌 A（写字楼咖啡）：权重 0.4</text>
+        <text x="670" y="175">　品牌 B（连锁快餐）：权重 0.25</text>
+        <text x="670" y="200">　品牌 C（药店）：权重 0.15</text>
+        <text x="670" y="225">　品牌 D（服装店）：权重 0.12</text>
+        <text x="670" y="250">　品牌 E（五金店）：权重 0.08</text>
+        <text x="670" y="285" fill="#B45309" font-weight="700">加权上下文向量：</text>
+        <text x="670" y="315">　context = 0.4·A + 0.25·B + 0.15·C + 0.12·D + 0.08·E</text>
+        <text x="670" y="350">· 不是简单平均，是"按相关性加权"</text>
+        <text x="670" y="375">· 和咖啡店最相关的写字楼品牌权重最高</text>
+        <text x="670" y="410" fill="#B45309" font-weight="700">关键性质：</text>
+        <text x="670" y="440">· 每个 Decoder 步骤，权重分布都不一样</text>
+        <text x="670" y="465">· 预测"客流"时，权重集中在周边写字楼</text>
+        <text x="670" y="490">· 预测"客单价"时，权重集中在商圈档次品牌</text>
+        <text x="670" y="525">· 这就是"动态"的含义——不是固定权重</text>
+        <text x="670" y="565" fill="#15803D" font-weight="700">→ 注意力权重是模型自己学出来的，不是人工设定。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Attention 用 Query 和 Key 算相似度，softmax 归一化后对 Value 加权求和；权重是动态的、模型自己学的。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：Scaled Dot-Product Attention 公式</span>
+      <span class="fig-q">核心问题：<b>为什么要除以 √d_k</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 公式 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">Scaled Dot-Product Attention 完整公式</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="130" font-family="Cambria,serif" font-size="15">Attention(Q, K, V) = softmax( Q·K^T / √d_k ) · V</text>
+        <text x="60" y="175" fill="#B45309" font-weight="700">三步：</text>
+        <text x="60" y="205">① 点积 Q·K^T：算 Query 和每个 Key 的相似度</text>
+        <text x="60" y="230">　形状：(seq_q, d_k) × (d_k, seq_k) → (seq_q, seq_k)</text>
+        <text x="60" y="255">② 除以 √d_k：缩放，防止点积太大</text>
+        <text x="60" y="280">③ softmax：每一行归一化成概率分布</text>
+        <text x="60" y="305">④ 乘 V：加权求和得到上下文向量</text>
+        <text x="60" y="350" fill="#B45309" font-weight="700">为什么除以 √d_k：</text>
+        <text x="60" y="380">· d_k 是 Key 向量的维度（比如 64）</text>
+        <text x="60" y="405">· d_k 越大，点积的方差越大（d_k 个随机数相加）</text>
+        <text x="60" y="430">· 点积太大 → softmax 进入饱和区 → 梯度接近 0</text>
+        <text x="60" y="455">· 除以 √d_k 把方差拉回 1，训练更稳定</text>
+        <text x="60" y="490" fill="#B45309" font-weight="700">张量维度示例：</text>
+        <text x="60" y="520">· Q: (batch=32, seq_q=1, d_k=64)</text>
+        <text x="60" y="545">· K: (batch=32, seq_k=100, d_k=64)</text>
+        <text x="60" y="570">· V: (batch=32, seq_k=100, d_v=64)</text>
+        <text x="60" y="595">· 输出: (batch=32, seq_q=1, d_v=64)</text>
+        <text x="60" y="630" fill="#15803D" font-weight="700">→ 这是 Transformer 里最核心的一个公式。</text>
+      </g>
+
+      <!-- 注意力权重热力图 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">注意力权重热力图（直觉）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120">翻译场景：</text>
+        <text x="670" y="145">　英文输入：The animal didn't cross the street because it was tired</text>
+        <text x="670" y="170">　中文输出：动物 没有 穿过 马路 因为 它 累了</text>
+        <text x="670" y="205" fill="#B45309" font-weight="700">"它" 这个词的注意力分布：</text>
+        <text x="670" y="235">　The：0.02</text>
+        <text x="670" y="260">　animal：0.85 ← 主要关注这里</text>
+        <text x="670" y="285">　didn't：0.03</text>
+        <text x="670" y="310">　cross：0.02</text>
+        <text x="670" y="335">　street：0.05</text>
+        <text x="670" y="360">　because：0.03</text>
+        <text x="670" y="395" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="670" y="425">　预测某位置开咖啡店的 CVR 时：</text>
+        <text x="670" y="450">　周边写字楼品牌：权重 0.6</text>
+        <text x="670" y="475">　周边餐饮品牌：权重 0.2</text>
+        <text x="670" y="500">　周边零售品牌：权重 0.15</text>
+        <text x="670" y="525">　周边服务品牌：权重 0.05</text>
+        <text x="670" y="565" fill="#15803D" font-weight="700">→ 注意力权重可视化是理解模型在"看哪里"的窗口。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Attention 公式 = softmax(QK^T/√d_k)·V；除以 √d_k 防止点积过大导致 softmax 饱和。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：从 Attention 到 Self-Attention</span>
+      <span class="fig-q">核心问题：<b>为什么 Attention 能取代 RNN</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 演进 -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">Attention 的演进路线</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125">① RNN/LSTM：按时间步串行，长序列梯度消失</text>
+        <text x="60" y="155">② seq2seq + Attention：Decoder 动态看 Encoder</text>
+        <text x="60" y="185">　但 Encoder 还是 RNN，串行计算慢</text>
+        <text x="60" y="215">③ Self-Attention：Q/K/V 都来自同一个序列</text>
+        <text x="60" y="240">　每个位置直接和所有位置算注意力，不用 RNN</text>
+        <text x="60" y="265">　→ 完全并行计算，速度快 10 倍</text>
+        <text x="60" y="295">④ Transformer：Self-Attention + 位置编码 + MLP</text>
+        <text x="60" y="320">　→ 现代大模型的基础架构</text>
+        <text x="60" y="350" fill="#15803D" font-weight="700">→ 第 40 期讲 Self-Attention，第 41 期讲完整 Transformer。</text>
+      </g>
+
+      <!-- 门店选型 -->
+      <rect x="650" y="50" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">Attention 在门店 CVR 预测中的位置</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="125">· 位置 = User，品牌 = Item 的推荐范式</text>
+        <text x="670" y="155">· 每个位置周边有 N 个品牌，N 个 POI</text>
+        <text x="670" y="185">· Attention 可以做"周边品牌聚合"：</text>
+        <text x="670" y="210">　Query = 当前位置的 Embedding</text>
+        <text x="670" y="235">　Key/Value = 周边品牌的 Embedding</text>
+        <text x="670" y="260">　→ 自动学习"这个位置最该参考哪些品牌"</text>
+        <text x="670" y="295" fill="#B91C1C" font-weight="700">注意：</text>
+        <text x="670" y="325">· 这本质上就是 GAT（图注意力网络）的思想</text>
+        <text x="670" y="350">· GAT 是 Attention 在图结构上的应用（第 16 期）</text>
+      </g>
+
+      <!-- 落地 -->
+      <rect x="40" y="400" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#0F766E">本期要点总结</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="470">· Attention 解决的是"长序列信息压缩"问题：不再把所有信息压成一个向量，而是动态加权</text>
+        <text x="60" y="500">· 三个角色：Query（当前需求）、Key（索引）、Value（内容）</text>
+        <text x="60" y="530">· 核心公式：Attention(Q,K,V) = softmax(QK^T/√d_k)·V</text>
+        <text x="60" y="565" fill="#B45309" font-weight="700">历史定位：</text>
+        <text x="60" y="595">　Attention 2014 年为改进机器翻译 seq2seq 而生 → 2017 年 Transformer 完全抛弃 RNN → 今天所有大模型的基础</text>
+        <text x="60" y="630" fill="#15803D" font-weight="700">　→ 理解 Attention 是理解现代深度学习的关键一步。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Attention → Self-Attention → Transformer 是一条演进线；门店 CVR 中的"周边品牌聚合"本质就是 Attention。</div>
+  </div>
+
+</div>
+</body>
+</html>

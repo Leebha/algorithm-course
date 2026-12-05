@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GCN · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>GCN 图卷积网络 · C4 分层技术图解</h1>
+    <p>主题：Graph Convolutional Network（GCN）——Semi-Supervised Classification with Graph Convolutional Networks，Kipf &amp; Welling，ICLR 2017。论文型图解，四图递进：整体架构 → 核心模块 → 数值演算 → 数学机制与实现。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：半监督节点分类的端到端流程</span>
+      <span class="fig-q">核心问题：<b>GCN 解决什么问题、输入输出是什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="s1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">任务：半监督节点分类——只有少量节点有标签，借助图结构把监督信号传播到全图</text>
+
+      <!-- 输入 -->
+      <rect x="40" y="60" width="300" height="250" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+      <text x="58" y="92" font-size="14" font-weight="700" fill="#1D4ED8">输入</text>
+      <text x="58" y="124" font-size="12.5" fill="#1E3A8A">· 邻接矩阵 A ∈ R^(n×n)</text>
+      <text x="58" y="150" font-size="12.5" fill="#1E3A8A">· 特征矩阵 X ∈ R^(n×d)</text>
+      <text x="58" y="176" font-size="12.5" fill="#1E3A8A">· 部分标签 Y_L（少量节点）</text>
+      <text x="58" y="214" font-size="12" fill="#64748B">门店场景：n=门店数，</text>
+      <text x="58" y="236" font-size="12" fill="#64748B">d=面积/品类/客流特征</text>
+      <text x="58" y="258" font-size="12" fill="#64748B">标签=进店率高低/品类</text>
+
+      <!-- GCN 双层 -->
+      <rect x="400" y="60" width="460" height="250" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="418" y="92" font-size="14" font-weight="700" fill="#334155">GCN 模型（双层典型配置）</text>
+      <g font-size="12.5" fill="#475569">
+        <text x="418" y="124">H⁽⁰⁾ = X</text>
+        <text x="418" y="154">第 1 层：H⁽¹⁾ = ReLU(Â X W⁽⁰⁾)</text>
+        <text x="418" y="184">第 2 层：Z = softmax(Â H⁽¹⁾ W⁽¹⁾)</text>
+        <text x="418" y="214">Â = D̃^(−1/2) Ã D̃^(−1/2)，Ã = A + I</text>
+        <text x="418" y="244">每层 = 邻居聚合 + 线性变换 + 非线性</text>
+      </g>
+      <rect x="430" y="262" width="400" height="34" rx="6" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="444" y="284" font-size="11.5" fill="#B91C1C">W⁽⁰⁾∈R^(d×h)，W⁽¹⁾∈R^(h×c) 为可学习参数</text>
+
+      <!-- 输出 -->
+      <rect x="920" y="60" width="320" height="250" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="938" y="92" font-size="14" font-weight="700" fill="#15803D">输出与训练</text>
+      <text x="938" y="124" font-size="12.5" fill="#166534">· Z ∈ R^(n×c)：全节点分类概率</text>
+      <text x="938" y="152" font-size="12.5" fill="#166534">· 损失 = 交叉熵，仅在有标签</text>
+      <text x="938" y="178" font-size="12.5" fill="#166534">  节点上计算</text>
+      <text x="938" y="206" font-size="12.5" fill="#166534">· 梯度下降更新 W⁽⁰⁾, W⁽¹⁾</text>
+      <text x="938" y="244" font-size="12" fill="#64748B">图结构不参与梯度（固定）</text>
+      <text x="938" y="266" font-size="12" fill="#64748B">只做前向传播的消息传递</text>
+
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M340,185 L400,185" marker-end="url(#s1)"/>
+        <path d="M860,185 L920,185" marker-end="url(#s1)"/>
+      </g>
+
+      <!-- 谱卷积演进 -->
+      <rect x="40" y="340" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="372" font-size="14.5" font-weight="700" fill="#0F766E">谱卷积 → GCN 的简化链（论文第 2 节）</text>
+      <line x1="58" y1="382" x2="1222" y2="382" stroke="#99F6E4"/>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="70" y="414">① 谱卷积（定义）：x * g_θ = U g_θ(Λ) Uᵀ x</text>
+        <text x="70" y="444">② 切比雪夫近似（Hammond 等, 2011；Defferrard 等, 2016）：g_θ ≈ Σ_{k=0}^{K} θ_k T_k(L̃)</text>
+        <text x="70" y="474">③ 一阶截断（K=1, λ_max≈2, 层叠补偿）：x * g_θ ≈ θ₀ x + θ₁ (D^(−1/2)AD^(−1/2)) x</text>
+        <text x="70" y="504">④ 重归一化技巧：Ã = A + I，Â = D̃^(−1/2) Ã D̃^(−1/2)，共享参数 θ → θ(I + D^(−1/2)AD^(−1/2))</text>
+        <text x="70" y="534" fill="#64748B">核心洞察：多层一阶近似 ≈ 一次高阶切比雪夫近似；复杂谱滤波器退化为简单的邻居加权平均</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>GCN 输入（A、X、少量标签）→ 双层传播（聚合+变换+激活）→ 全节点概率输出，损失只在有标签节点计算。架构上的关键：传播矩阵 Â 固定预计算，训练只更新 W。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：单层传播的四个算子与消息传递视角</span>
+      <span class="fig-q">核心问题：<b>一层 GCN 到底做了什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 四个算子 -->
+      <g>
+        <rect x="40" y="50" width="280" height="200" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="58" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 加自环</text>
+        <text x="58" y="112" font-size="12.5" fill="#1E3A8A">Ã = A + I</text>
+        <text x="58" y="140" font-size="12" fill="#475569">让节点在聚合时</text>
+        <text x="58" y="162" font-size="12" fill="#475569">保留自身特征</text>
+      </g>
+      <g>
+        <rect x="340" y="50" width="280" height="200" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="358" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 对称归一化</text>
+        <text x="358" y="112" font-size="12.5" fill="#1E3A8A">Â = D̃^(−1/2) Ã D̃^(−1/2)</text>
+        <text x="358" y="140" font-size="12" fill="#475569">避免度大节点特征爆炸，</text>
+        <text x="358" y="162" font-size="12" fill="#475569">保持特征尺度稳定</text>
+      </g>
+      <g>
+        <rect x="640" y="50" width="280" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="658" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 线性变换</text>
+        <text x="658" y="112" font-size="12.5" fill="#92400E">(Â H⁽ˡ⁾) W⁽ˡ⁾</text>
+        <text x="658" y="140" font-size="12" fill="#64748B">所有节点共享权重 W，</text>
+        <text x="658" y="162" font-size="12" fill="#64748B">维度 d → h</text>
+      </g>
+      <g>
+        <rect x="940" y="50" width="300" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="958" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 非线性激活</text>
+        <text x="958" y="112" font-size="12.5" fill="#166534">σ = ReLU（隐层）/ softmax（输出）</text>
+        <text x="958" y="140" font-size="12" fill="#64748B">引入非线性表达能力</text>
+      </g>
+
+      <!-- 消息传递图示 -->
+      <rect x="40" y="280" width="1200" height="380" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="312" font-size="14" font-weight="700" fill="#334155">消息传递视角：节点 v 的更新 = 自身与邻居特征的加权和</text>
+      <text x="58" y="342" font-size="13" fill="#B45309">h_v⁽ˡ⁺¹⁾ = σ( Σ_{u ∈ N(v) ∪ {v}} (1 / √(d̃_v · d̃_u)) · W h_u⁽ˡ⁾ )</text>
+
+      <!-- 图示意 -->
+      <circle cx="220" cy="470" r="40" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="3"/>
+      <text x="220" y="476" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">v</text>
+      <circle cx="500" cy="400" r="32" fill="#F0FDF4" stroke="#15803D" stroke-width="2.5"/>
+      <text x="500" y="406" text-anchor="middle" font-size="13" fill="#15803D">u₁</text>
+      <circle cx="560" cy="560" r="32" fill="#F0FDF4" stroke="#15803D" stroke-width="2.5"/>
+      <text x="560" y="566" text-anchor="middle" font-size="13" fill="#15803D">u₂</text>
+      <line x1="252" y1="448" x2="472" y2="408" stroke="#14B8A6" stroke-width="2.5" stroke-dasharray="6 4"/>
+      <line x1="258" y1="486" x2="528" y2="546" stroke="#14B8A6" stroke-width="2.5" stroke-dasharray="6 4"/>
+      <text x="360" y="420" font-size="11.5" fill="#0F766E">1/√(d̃_v d̃_u1)</text>
+      <text x="380" y="530" font-size="11.5" fill="#0F766E">1/√(d̃_v d̃_u2)</text>
+
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M640,470 L760,470" marker-end="url(#s1)"/>
+      </g>
+      <rect x="770" y="420" width="440" height="100" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="786" y="448" font-size="12.5" fill="#1E3A8A">聚合结果 h̃_v = Σ 邻居加权特征</text>
+      <text x="786" y="472" font-size="12.5" fill="#1E3A8A">→ 乘 W → 过 ReLU → h_v⁽ˡ⁺¹⁾</text>
+      <text x="786" y="500" font-size="11.5" fill="#64748B">两层堆叠 ⇒ 看到 2 跳邻居</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>一层 GCN = 加自环 → 对称归一化 → 邻居加权和（消息传递）→ 共享线性变换 → 非线性。权重 1/√(d̃_v·d̃_u) 与节点度成反比，大度节点聚合时权重更小。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数值演算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：路径图 P₃ 上的一层传播演算</span>
+      <span class="fig-q">核心问题：<b>传播矩阵和聚合结果怎么算出来</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：3 节点路径图 1—2—3（与上期谱图理论同图，便于对照）。所有数值为演示用示意数据，可笔算验证。</text>
+
+      <!-- 图 -->
+      <g>
+        <rect x="40" y="56" width="300" height="170" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <circle cx="110" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="110" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">1</text>
+        <circle cx="210" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="210" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">2</text>
+        <circle cx="310" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="310" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">3</text>
+        <line x1="136" y1="140" x2="184" y2="140" stroke="#94A3B8" stroke-width="2.5"/>
+        <line x1="236" y1="140" x2="284" y2="140" stroke="#94A3B8" stroke-width="2.5"/>
+      </g>
+
+      <!-- 矩阵 -->
+      <g>
+        <rect x="360" y="56" width="290" height="170" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="378" y="88" font-size="13" font-weight="700" fill="#1D4ED8">A（邻接）</text>
+        <g font-size="12" fill="#1E3A8A">
+          <text x="420" y="116">0 1 0</text>
+          <text x="420" y="138">1 0 1</text>
+          <text x="420" y="160">0 1 0</text>
+        </g>
+        <rect x="670" y="56" width="290" height="170" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="688" y="88" font-size="13" font-weight="700" fill="#1D4ED8">Ã = A + I</text>
+        <g font-size="12" fill="#1E3A8A">
+          <text x="730" y="116">1 1 0</text>
+          <text x="730" y="138">1 1 1</text>
+          <text x="730" y="160">0 1 1</text>
+        </g>
+        <rect x="980" y="56" width="260" height="170" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="998" y="88" font-size="13" font-weight="700" fill="#B45309">D̃, D̃^(−1/2)</text>
+        <g font-size="12" fill="#92400E">
+          <text x="1020" y="116">d̃ = (2, 3, 2)</text>
+          <text x="1020" y="140">d̃^(−1/2) = (0.707, 0.577, 0.707)</text>
+        </g>
+      </g>
+
+      <!-- Â -->
+      <rect x="40" y="250" width="700" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="282" font-size="13.5" font-weight="700" fill="#B45309">Â = D̃^(−1/2) Ã D̃^(−1/2)（传播矩阵，预计算一次）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="100" y="318">0.500  0.408  0.000</text>
+        <text x="100" y="344">0.408  0.333  0.408</text>
+        <text x="100" y="370">0.000  0.408  0.500</text>
+      </g>
+      <text x="58" y="410" font-size="12" fill="#64748B">对角线=自环归一化权重；Â_ij = 1/√(d̃_i·d̃_j)，如节点 2 与 1：1/√6 ≈ 0.408</text>
+
+      <!-- 聚合 + 一层 -->
+      <rect x="760" y="250" width="480" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="778" y="282" font-size="13.5" font-weight="700" fill="#15803D">聚合与一层传播（X 为 2 维特征）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="778" y="316">X = [[1,0],[0,1],[1,1]]</text>
+        <text x="778" y="344">ÂX：节点 2 新特征 = 0.408·x₁ + 0.333·x₂ + 0.408·x₃</text>
+        <text x="778" y="372">= 0.408·[1,0] + 0.333·[0,1] + 0.408·[1,1]</text>
+        <text x="778" y="400">= [0.816, 0.742]（邻居信息并入自身）</text>
+        <text x="778" y="428" font-size="12" fill="#64748B">再乘 W 并过 ReLU 即得 H⁽¹⁾（W 为可学习参数）</text>
+      </g>
+
+      <!-- 语义 -->
+      <rect x="40" y="480" width="1200" height="170" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="512" font-size="13.5" font-weight="700" fill="#0F766E">数值背后的语义</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="546">· 节点 2 的表示变成「自身 + 两个邻居的加权平均」——信息沿边流动 1 跳</text>
+        <text x="58" y="576">· 权重与度数成反比：节点 2（度大）的自权重 0.333 小于端点（0.500），防止度差异导致数值失衡</text>
+        <text x="58" y="606">· 两层传播后，节点 1 能间接感知节点 3：1→2→3，即 2 跳邻域</text>
+        <text x="58" y="636" fill="#64748B">门店场景：A 店预测进店率时，先聚合邻居店（同商圈 1 跳），再叠一层就吸收商圈外圈（2 跳）信息</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>从 A 加自环得 Ã，按度归一化得 Â（1/√(d̃_i·d̃_j)），ÂX 即一步邻居加权聚合；多层堆叠使信息沿图扩散。数值可笔算复验。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：谱近似推导链、训练与局限</span>
+      <span class="fig-q">核心问题：<b>传播规则怎么从谱卷积推导出来、工程上怎么训</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 推导链 -->
+      <g>
+        <rect x="40" y="50" width="720" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="58" y="82" font-size="14" font-weight="700" fill="#0F766E">从谱卷积到 GCN 传播规则的推导链（论文 §2.2）</text>
+        <g font-size="12.5" fill="#134E4A">
+          <text x="58" y="116">1. 谱卷积：x * g_θ = U g_θ(Λ) Uᵀ x</text>
+          <text x="58" y="146">2. 切比雪夫 K 阶近似：g_θ ≈ Σ_{k=0}^{K} θ_k T_k(L̃)，L̃ = 2L/λ_max − I</text>
+          <text x="58" y="176">3. 一阶截断 K=1、λ_max≈2：x * g_θ ≈ θ₀x + θ₁D^(−1/2)AD^(−1/2)x</text>
+          <text x="58" y="206">4. 重归一化：Ã = A + I，Â = D̃^(−1/2)ÃD̃^(−1/2)，θ₀=θ₁=θ：</text>
+          <text x="58" y="236" font-weight="700" fill="#0F766E">   x * g_θ ≈ θ Â x</text>
+          <text x="58" y="266">5. 多层推广：H⁽ˡ⁺¹⁾ = σ(Â H⁽ˡ⁾ W⁽ˡ⁾)</text>
+        </g>
+        <text x="58" y="318" font-size="12" fill="#64748B">固定图：Â 只算一次；训练只优化 W</text>
+      </g>
+
+      <!-- 训练与复杂度 -->
+      <g>
+        <rect x="800" y="50" width="440" height="300" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="818" y="82" font-size="14" font-weight="700" fill="#334155">工程实现与复杂度</text>
+        <g font-size="12.5" fill="#475569">
+          <text x="818" y="116">· 逐层计算复杂度：O(|E|·d·h)</text>
+          <text x="818" y="146">· 存储：O(|E|)（稀疏矩阵）</text>
+          <text x="818" y="176">· 训练：Adam、Dropout（输入层+隐层）、</text>
+          <text x="818" y="206">  Early stopping（验证集）</text>
+          <text x="818" y="236">· 经典基准：Cora/Citeseer/PubMed</text>
+          <text x="818" y="266">· 多层权重正则化防过拟合</text>
+        </g>
+        <text x="818" y="318" font-size="12" fill="#64748B">原论文引用：Kipf &amp; Welling, ICLR 2017</text>
+      </g>
+
+      <!-- 局限与展望 -->
+      <rect x="40" y="380" width="1200" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="58" y="412" font-size="14" font-weight="700" fill="#B91C1C">局限与后续改进</text>
+      <line x1="58" y1="422" x2="1222" y2="422" stroke="#FECACA"/>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="70" y="452">· 过平滑：层数加深 → 节点表示趋同，典型 2 层最优</text>
+        <text x="70" y="482">· 转导式：传播矩阵依赖固定图结构，新节点/新图需重训</text>
+        <text x="70" y="512">· 孤立点：无边的节点信息不流动，退化为纯 MLP</text>
+        <text x="70" y="542">· 度不均：高扇出节点在聚合中主导（归一化只能部分缓解）</text>
+        <text x="70" y="578" fill="#64748B">改进路线：GAT 用注意力替换固定权重（第 16 期）；GraphSAGE 采样邻居支持归纳式；</text>
+        <text x="70" y="606" fill="#64748B">GIN/深层 GCN 针对表达能力与过平滑</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>GCN 是谱卷积在 K=1 处的一阶近似 + 重归一化，工程上仅需稀疏矩阵乘；典型 2 层最佳，深了过平滑。GAT（下一期）用注意力权重替换固定系数是直接后继。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>GCN = 谱卷积一阶近似（Kipf &amp; Welling, ICLR 2017）：加自环 Ã=A+I → 对称归一化 Â → 每层 H⁽ˡ⁺¹⁾=σ(ÂH⁽ˡ⁾W⁽ˡ⁾) 做 1 跳邻居聚合；半监督、复杂度 O(|E|·d·h)；局限过平滑/转导式，GAT 为其直接后继。
+  </div>
+
+</div>
+</body>
+</html>

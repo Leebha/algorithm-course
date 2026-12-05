@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>位置编码 Positional Encoding · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>位置编码 Positional Encoding · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 42 期。Self-Attention 本身不知道顺序，位置编码就是给每个位置贴一个"序号标签"，让模型知道谁在前谁在后。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 为什么需要位置编码 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 问题：Self-Attention 为什么不知道顺序</span>
+      <span class="fig-q">核心问题：<b>把句子打乱顺序，Self-Attention 输出会变吗</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 左：正常顺序 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#15803D">正常顺序："猫 追 老鼠"</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="125">输入序列：[猫, 追, 老鼠]</text>
+        <text x="60" y="155" fill="#B45309" font-weight="700">Self-Attention 计算：</text>
+        <text x="60" y="185">· 猫 看 追：权重 0.4</text>
+        <text x="60" y="210">· 猫 看 老鼠：权重 0.1</text>
+        <text x="60" y="235">· 追 看 猫：权重 0.3</text>
+        <text x="60" y="260">· 追 看 老鼠：权重 0.5</text>
+        <text x="60" y="285">· 老鼠 看 追：权重 0.4</text>
+        <text x="60" y="310">· 老鼠 看 猫：权重 0.2</text>
+        <text x="60" y="350" fill="#15803D" font-weight="700">输出：猫追老鼠的语义</text>
+        <text x="60" y="390" fill="#B45309" font-weight="700">问题：如果把顺序打乱：</text>
+        <text x="60" y="420">　输入变成：[老鼠, 猫, 追]</text>
+        <text x="60" y="445">　Self-Attention 算出的注意力矩阵完全一样！</text>
+        <text x="60" y="470">　因为 Q/K/V 都是同一个序列的线性变换</text>
+        <text x="60" y="495">　打乱顺序 = 矩阵行和列同时打乱，结果不变</text>
+        <text x="60" y="540" fill="#B91C1C" font-weight="700">这就是"置换不变性"：</text>
+        <text x="60" y="570">　Self-Attention 对输入顺序不敏感</text>
+        <text x="60" y="595">　但语言/序列是有顺序的！</text>
+      </g>
+
+      <!-- 右：需要位置编码 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#1D4ED8">解决方案：给每个位置加"位置标签"</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="670" y="125">在 Token Embedding 上加一个位置向量：</text>
+        <text x="670" y="155" font-family="Cambria,serif">input_i = TokenEmb_i + PosEnc_i</text>
+        <text x="670" y="190" fill="#B45309" font-weight="700">这样：</text>
+        <text x="670" y="220">· "猫"在第 1 位 → TokenEmb_猫 + PosEnc_1</text>
+        <text x="670" y="245">· "猫"在第 3 位 → TokenEmb_猫 + PosEnc_3</text>
+        <text x="670" y="270">· 同一个 token 在不同位置，向量不一样了</text>
+        <text x="670" y="300" fill="#B45309" font-weight="700">打乱顺序后：</text>
+        <text x="670" y="330">· 每个 token 配的 PosEnc 变了</text>
+        <text x="670" y="355">· 输入向量变了 → 注意力矩阵也变了</text>
+        <text x="670" y="380">· 模型就能区分"猫追老鼠"和"老鼠追猫"</text>
+        <text x="670" y="420" fill="#B45309" font-weight="700">门店场景类比：</text>
+        <text x="670" y="450">· 周边品牌列表：[咖啡店, 快餐店, 药店]</text>
+        <text x="670" y="475">· 没有位置编码：不管谁在前谁在后，结果一样</text>
+        <text x="670" y="500">· 加位置编码：告诉模型"咖啡店离你最近"</text>
+        <text x="670" y="525">　"快餐店在隔壁"、"药店在 500m 外"</text>
+        <text x="670" y="565" fill="#15803D" font-weight="700">→ 位置编码 = 给每个 token 贴一个"序号/坐标标签"。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Self-Attention 是置换不变的——打乱顺序结果不变；加位置编码后，同一个 token 在不同位置向量不同，模型就能感知顺序。</div>
+  </div>
+
+  <!-- ============ 图 2 · 正弦位置编码 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心：正弦位置编码（原始 Transformer）</span>
+      <span class="fig-q">核心问题：<b>为什么用 sin/cos，不用一个简单的数字</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 公式 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">正弦位置编码公式</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="130" font-family="Cambria,serif" font-size="15">PE(pos, 2i) = sin(pos / 10000^(2i/d_model))</text>
+        <text x="60" y="165" font-family="Cambria,serif" font-size="15">PE(pos, 2i+1) = cos(pos / 10000^(2i/d_model))</text>
+        <text x="60" y="210" fill="#B45309" font-weight="700">参数解释：</text>
+        <text x="60" y="240">· pos：位置序号（0, 1, 2, ...）</text>
+        <text x="60" y="265">· i：维度序号（0, 1, ..., d_model/2-1）</text>
+        <text x="60" y="290">· d_model：模型维度（如 512）</text>
+        <text x="60" y="315">· 偶数维用 sin，奇数维用 cos</text>
+        <text x="60" y="355" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="385">· 每一对 (sin, cos) 是一个"时钟"</text>
+        <text x="60" y="410">· 低频时钟（i=0）：走得慢，能区分长距离</text>
+        <text x="60" y="435">· 高频时钟（i=255）：走得快，能区分相邻位置</text>
+        <text x="60" y="460">· 512 维 = 256 个不同频率的时钟</text>
+        <text x="60" y="485">· 每个位置 = 这 256 个时钟的读数</text>
+        <text x="60" y="525" fill="#B45309" font-weight="700">为什么不用简单数字（1,2,3...）：</text>
+        <text x="60" y="555">· 数字太大，模型难学</text>
+        <text x="60" y="580">· sin/cos 是有界的（-1 到 1），稳定</text>
+        <text x="60" y="605">· 不同频率组合，能表达任意位置关系</text>
+      </g>
+
+      <!-- 例子 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">具体例子（d_model=4，简化）</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="670" y="125" font-family="Cambria,serif">pos=0: [sin0, cos0, sin0, cos0] = [0, 1, 0, 1]</text>
+        <text x="670" y="155" font-family="Cambria,serif">pos=1: [sin1, cos1, sin(1/100), cos(1/100)]</text>
+        <text x="670" y="185" font-family="Cambria,serif">pos=2: [sin2, cos2, sin(2/100), cos(2/100)]</text>
+        <text x="670" y="215" font-family="Cambria,serif">pos=100: [sin100, cos100, sin1, cos1]</text>
+        <text x="670" y="255" fill="#B45309" font-weight="700">关键性质：</text>
+        <text x="670" y="285">· 相对位置可预测：</text>
+        <text x="670" y="310">　PE(pos+k) 可以通过 PE(pos) 的线性变换得到</text>
+        <text x="670" y="335">· 模型能学到"A 在 B 前面 k 个位置"这种关系</text>
+        <text x="670" y="370" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="670" y="400">· 周边品牌按距离排序：pos=0 最近，pos=99 最远</text>
+        <text x="670" y="425">· 低频维度：区分"近距离"和"远距离"</text>
+        <text x="670" y="450">· 高频维度：区分"隔壁 50m"和"隔壁 100m"</text>
+        <text x="670" y="475">· 模型自动学到"距离越近，影响越大"</text>
+        <text x="670" y="515" fill="#B45309" font-weight="700">局限：</text>
+        <text x="670" y="545">· 固定编码，不能学习</text>
+        <text x="670" y="570">· 外推能力有限：训练时没见过 1000 长度，推理时给 2000 效果差</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>正弦位置编码 = 256 个不同频率的时钟读数；有界、相对位置可预测、不需要学习；但外推能力有限。</div>
+  </div>
+
+  <!-- ============ 图 3 · 三种位置编码对比 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 三种位置编码方案对比</span>
+      <span class="fig-q">核心问题：<b>BERT 用哪种，LLaMA 用哪种</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 三列对比 -->
+      <rect x="40" y="50" width="380" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">① 正弦位置编码</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125">· 固定公式，不学习</text>
+        <text x="60" y="150">· 原始 Transformer (2017) 用这个</text>
+        <text x="60" y="190" fill="#B45309" font-weight="700">优点：</text>
+        <text x="60" y="215">· 不需要额外参数</text>
+        <text x="60" y="240">· 理论上能外推到任意长度</text>
+        <text x="60" y="275" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="60" y="300">· 实际外推效果不好</text>
+        <text x="60" y="325">· 不能根据任务调整</text>
+        <text x="60" y="365" fill="#15803D" font-weight="700">谁在用：</text>
+        <text x="60" y="390">· 原始 Transformer 论文</text>
+        <text x="60" y="415">· 早期 Seq2Seq 模型</text>
+      </g>
+
+      <rect x="450" y="50" width="380" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="470" y="85" font-size="14" font-weight="700" fill="#15803D">② 可学习位置编码</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="470" y="125">· 直接学一个位置向量表</text>
+        <text x="470" y="150">· PositionEmb 是一个可训练参数矩阵</text>
+        <text x="470" y="190" fill="#B45309" font-weight="700">优点：</text>
+        <text x="470" y="215">· 灵活，根据任务学最优位置表示</text>
+        <text x="470" y="240">· BERT 效果比正弦好</text>
+        <text x="470" y="275" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="470" y="300">· 增加参数量（max_len × d_model）</text>
+        <text x="470" y="325">· 不能外推：训练时 max_len=512，推理时给 1024 就崩</text>
+        <text x="470" y="365" fill="#15803D" font-weight="700">谁在用：</text>
+        <text x="470" y="390">· BERT / RoBERTa</text>
+        <text x="470" y="415">· GPT-2（早期）</text>
+        <text x="470" y="440">· 大部分 NLP Encoder 模型</text>
+      </g>
+
+      <rect x="860" y="50" width="380" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="880" y="85" font-size="14" font-weight="700" fill="#0F766E">③ RoPE 旋转位置编码</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="880" y="125">· 把位置信息"旋转"进 Q/K 向量</text>
+        <text x="880" y="150">· 不直接加，而是对 Q/K 做旋转变换</text>
+        <text x="880" y="190" fill="#B45309" font-weight="700">优点：</text>
+        <text x="880" y="215">· 相对位置信息直接进注意力</text>
+        <text x="880" y="240">· 可外推（配合 NTK 缩放）</text>
+        <text x="880" y="265">· 大模型标配</text>
+        <text x="880" y="300" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="880" y="325">· 实现稍复杂</text>
+        <text x="880" y="350">· 小模型上提升不明显</text>
+        <text x="880" y="390" fill="#15803D" font-weight="700">谁在用：</text>
+        <text x="880" y="415">· LLaMA / Qwen / DeepSeek</text>
+        <text x="880" y="440">· 现代大模型标配</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>正弦（原始）→ 可学习（BERT）→ RoPE（现代大模型）；你的场景用可学习位置编码就够了。</div>
+  </div>
+
+  <!-- ============ 图 4 · 门店场景 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 门店场景：周边品牌列表怎么加位置信息</span>
+      <span class="fig-q">核心问题：<b>周边品牌没有天然顺序，怎么定义"位置"</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="1200" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">周边品牌列表的位置编码方案</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="125" fill="#B91C1C" font-weight="700">问题：周边品牌不像句子有天然顺序</text>
+        <text x="60" y="155">　周边 20 个品牌，怎么排？按什么顺序？</text>
+        <text x="60" y="190" fill="#B45309" font-weight="700">方案 1：按距离排序（推荐）</text>
+        <text x="60" y="220">· pos=0：离你最近的品牌（50m）</text>
+        <text x="60" y="245">· pos=1：第二近（80m）</text>
+        <text x="60" y="270">· ...</text>
+        <text x="60" y="295">· pos=19：最远（500m）</text>
+        <text x="60" y="320">· 位置编码 = 距离远近的代理</text>
+        <text x="60" y="345">· 模型自动学到"越近的品牌影响越大"</text>
+        <text x="60" y="380" fill="#B45309" font-weight="700">方案 2：按方位排序</text>
+        <text x="60" y="410">· 把周边分成 8 个方位（东南西北+四个斜角）</text>
+        <text x="60" y="435">· 每个方位内按距离排</text>
+        <text x="60" y="460">· 位置编码 = 方位+距离的组合</text>
+        <text x="60" y="485">· 模型能学到"东边是写字楼、西边是住宅区"</text>
+        <text x="60" y="520" fill="#B45309" font-weight="700">方案 3：不用位置编码（特殊情况）</text>
+        <text x="60" y="550">· 如果周边品牌是一个"集合"，顺序不重要</text>
+        <text x="60" y="575">· 可以用 DeepSets/Pooling，不需要位置编码</text>
+        <text x="60" y="600" fill="#15803D" font-weight="700">→ 你的场景：按距离排序 + 可学习位置编码，最简单有效。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>周边品牌没有天然顺序，按距离排序作为"位置"；用可学习位置编码；如果是集合性质，可以不用位置编码。</div>
+  </div>
+
+</div>
+</body>
+</html>

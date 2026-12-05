@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>特征编码 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>特征编码 · C4 分层技术图解</h1>
+    <p>依据目标编码泄漏与折内编码（CatBoost 有序目标统计）实践整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：类别特征的四条编码路线</span>
+      <span class="fig-q">核心问题：<b>同一列类别数据为何要多种编码</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#0F766E">输入：门店表里的类别列</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">典型列：商圈 ID（数千级）、POI 主品类（数百级）、区位类型（3 级）、业态（3 级）、品牌（数百级）</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">共同问题：模型只认数值，类别必须转成数字，且转换方式直接决定信息损失程度</text><rect x="50" y="230" width="285" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="66" y="257" font-size="13.5" font-weight="700" fill="#1D4ED8">OneHot</text>
+<text x="66" y="293" font-size="13" fill="#1E293B">维度 = 类别数</text>
+<text x="66" y="318" font-size="13" fill="#1E293B">无大小关系假设</text>
+<text x="66" y="343" font-size="13" fill="#1E293B">高基数时维度爆炸</text>
+<text x="66" y="368" font-size="13" fill="#1E293B">适合 ≤ 数十级</text><rect x="350" y="230" width="285" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="366" y="257" font-size="13.5" font-weight="700" fill="#B45309">目标编码</text>
+<text x="366" y="293" font-size="13" fill="#1E293B">用该类别的目标均值</text>
+<text x="366" y="318" font-size="13" fill="#1E293B">表达力最强</text>
+<text x="366" y="343" font-size="13" fill="#1E293B">必须防标签泄漏</text>
+<text x="366" y="368" font-size="13" fill="#1E293B">适合高基数</text><rect x="650" y="230" width="285" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="257" font-size="13.5" font-weight="700" fill="#1D4ED8">频次编码</text>
+<text x="666" y="293" font-size="13" fill="#1E293B">用出现次数替代</text>
+<text x="666" y="318" font-size="13" fill="#1E293B">弱信息但极稳</text>
+<text x="666" y="343" font-size="13" fill="#1E293B">适合冷启动兜底</text>
+<text x="666" y="368" font-size="13" fill="#1E293B">无泄漏风险</text><rect x="950" y="230" width="280" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="966" y="257" font-size="13.5" font-weight="700" fill="#15803D">Embedding</text>
+<text x="966" y="293" font-size="13" fill="#1E293B">学习低维向量</text>
+<text x="966" y="318" font-size="13" fill="#1E293B">可表达相似性</text>
+<text x="966" y="343" font-size="13" fill="#1E293B">需足够样本</text>
+<text x="966" y="368" font-size="13" fill="#1E293B">适合深度模型</text><rect x="50" y="520" width="1180" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="547" font-size="13.5" font-weight="700" fill="#B45309">选型的第一原则</text>
+<text x="66" y="583" font-size="13" fill="#1E293B">先看基数（唯一值数量），再看样本量，最后看是否需要「相似性」语义</text>
+<text x="66" y="608" font-size="13" fill="#1E293B">基数 &lt; 30 且样本充足 → OneHot 足够；基数 &gt; 1000 → 目标编码或 Embedding；样本极少 → 频次编码兜底</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：目标编码的泄漏陷阱</span>
+      <span class="fig-q">核心问题：<b>最有效的编码为何最容易出错</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="216" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B91C1C">错误的做法（全量编码）</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">用全量数据计算每个类别的目标均值</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">再把这个均值作为特征训练模型</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">后果：训练集里目标信息被「抄进」特征</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">  离线 AUC 虚高，线上大幅下跌</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">极端案例：某类别只有 1 个样本时，</text>
+<text x="66" y="258" font-size="13" fill="#1E293B">  该特征值就等于它自己的标签</text><rect x="660" y="70" width="570" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">正确的做法（折内编码）</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">在每折训练集内部计算类别均值</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">再用该均值编码验证折</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">测试集用全训练集均值，保持一致</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">平滑：编码值 = (n·mean_c + k·mean_all)</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">  / (n + k)，k 常取 10~100</text>
+<text x="676" y="258" font-size="13" fill="#1E293B">n 为该类别样本数，抑制小样本噪声</text><rect x="50" y="420" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="447" font-size="13.5" font-weight="700" fill="#0F766E">门店场景的具体建议</text>
+<text x="66" y="483" font-size="13" fill="#1E293B">商圈 ID 这类数千级类别：目标编码 + 平滑，并把「样本数」作为独立特征一起喂入，让模型自己判断可信度</text>
+<text x="66" y="508" font-size="13" fill="#1E293B">未知类别（新商圈）：回退到全局均值或区位类型均值，并在特征里打「是否未知」标记</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：编码链路五步</span>
+      <span class="fig-q">核心问题：<b>工程上如何稳定落地</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="215" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 基数统计</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">唯一值数量</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">长尾分布检查</text><line x1="265" y1="205" x2="315" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="90" width="215" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">② 方案匹配</text>
+<text x="336" y="153" font-size="13" fill="#1E293B">按基数选路线</text>
+<text x="336" y="178" font-size="13" fill="#1E293B">混合多种编码</text><line x1="540" y1="205" x2="590" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="595" y="90" width="215" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="611" y="117" font-size="13.5" font-weight="700" fill="#B45309">③ 折内拟合</text>
+<text x="611" y="153" font-size="13" fill="#1E293B">Pipeline 内完成</text>
+<text x="611" y="178" font-size="13" fill="#1E293B">严格防泄漏</text><line x1="815" y1="205" x2="865" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="870" y="90" width="215" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="117" font-size="13.5" font-weight="700" fill="#15803D">④ 未知兜底</text>
+<text x="886" y="153" font-size="13" fill="#1E293B">全局均值回退</text>
+<text x="886" y="178" font-size="13" fill="#1E293B">未知标记位</text><line x1="1090" y1="205" x2="1140" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1145" y="90" width="90" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1161" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">⑤ 版本化</text>
+<text x="1161" y="153" font-size="13" fill="#1E293B">映射表存档</text>
+<text x="1161" y="178" font-size="13" fill="#1E293B">支持回溯</text><rect x="45" y="380" width="1180" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="61" y="407" font-size="13.5" font-weight="700" fill="#B91C1C">为什么编码必须放进 Pipeline</text>
+<text x="61" y="443" font-size="13" fill="#1E293B">编码依赖目标均值，是「有状态的变换」；若在交叉验证外先做编码，验证折信息已泄漏到训练</text>
+<text x="61" y="468" font-size="13" fill="#1E293B">正确做法：编码器与模型一起 fit 在每折训练集上，验证折只做 transform</text>
+<text x="61" y="493" font-size="13" fill="#1E293B">线上服务同样需要保存映射表，否则同一商圈 ID 在训练与线上得到不同数值</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>平滑公式与交付标准</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">平滑目标编码：</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">  TE(c) = (n_c·mean_c + k·mean_all)/(n_c </text>
+<text x="66" y="183" font-size="13" fill="#1E293B">+ k)</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">k 越大 → 越向全局均值收缩，越稳</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">OneHot 维度：Σ|cᵢ|，可能远超样本量</text>
+<text x="66" y="258" font-size="13" fill="#1E293B">Embedding 维度：人为设定 d（常 8~64）</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">交付与验收</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">交付物：类别映射表 + 平滑参数 k + 未知处理规则</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">验收 1：编码前后离线 AUC 差异应可解释</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">验收 2：验证折指标不得显著高于训练折</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">验收 3：新类别比例（线上未知率）需监控</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">验收 4：分区位（社区/写字楼/商圈）单独看</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">对高基数列直接 OneHot → 维度上万，模型被稀疏矩阵拖垮且严重过拟合</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">目标编码不做折内处理 → 离线虚高，是门店模型中最高频的翻车点</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">把编码后的数值当「连续量」做线性回归 → 引入虚假的大小关系</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

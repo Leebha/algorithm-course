@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GBDT 梯度提升树 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  code,pre{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>GBDT 梯度提升树 · C4 分层技术图解</h1>
+    <p>依据 Friedman (2001) <em>Greedy Function Approximation: A Gradient Boosting Machine</em> 整理。
+    四层递进：<b>整体架构 → 核心模块 → 内部计算 → 数学机制与实现细节</b>。
+    配色统一：#1D4ED8 结构、#0F766E 数据流、#B45309 数学量、#15803D 输出。</p>
+  </div>
+
+  <!-- ============ 图 1 · Level 1 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 系统上下文：GBDT 整体架构与全流程数据流</span>
+      <span class="fig-q">核心问题：<b>输入是什么、中间经过什么、输出是什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+        <marker id="ar2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#64748B"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">① 输入</text>
+      <text x="470" y="36" font-size="15" font-weight="700" fill="#1E3A8A">② 学习阶段（加法模型 + 函数空间梯度下降）</text>
+      <text x="1010" y="36" font-size="15" font-weight="700" fill="#1E3A8A">③ 预测阶段</text>
+
+      <!-- 输入区 -->
+      <g>
+        <rect x="40" y="60" width="330" height="150" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="92" font-size="15" font-weight="700" fill="#334155">训练数据</text>
+        <text x="58" y="118" font-size="14" fill="#475569">特征矩阵  X ∈ ℝ^(n×p)</text>
+        <text x="58" y="142" font-size="14" fill="#475569">目标向量  y ∈ ℝ^n</text>
+        <text x="58" y="166" font-size="13" fill="#64748B">例：n=30 家门店，p=人口/品牌数/面积…</text>
+        <text x="58" y="192" font-size="13" fill="#64748B">回归目标：日均客流 / 销售额</text>
+
+        <rect x="40" y="228" width="330" height="150" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="58" y="260" font-size="15" font-weight="700" fill="#B45309">超参数</text>
+        <text x="58" y="286" font-size="14" fill="#92400E">M：迭代轮数（树的数量）</text>
+        <text x="58" y="310" font-size="14" fill="#92400E">ν：学习率 / 收缩系数 ∈ (0,1]</text>
+        <text x="58" y="334" font-size="14" fill="#92400E">J_m：每棵树叶子数上限</text>
+        <text x="58" y="358" font-size="13" fill="#B45309">例：M=100，ν=0.1，J=8</text>
+
+        <rect x="40" y="396" width="330" height="150" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+        <text x="58" y="428" font-size="15" font-weight="700" fill="#B91C1C">损失函数 L(y, F)</text>
+        <text x="58" y="456" font-size="14" fill="#991B1B">回归：MSE  ½(y−F)²</text>
+        <text x="58" y="482" font-size="14" fill="#991B1B">分类：LogLoss（经 Sigmoid）</text>
+        <text x="58" y="510" font-size="13" fill="#B91C1C">损失决定「负梯度」的形态</text>
+      </g>
+
+      <!-- 学习区 -->
+      <g>
+        <rect x="420" y="60" width="520" height="540" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+        <rect x="440" y="86" width="480" height="66" rx="10" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="460" y="114" font-size="15" font-weight="700" fill="#1E3A8A">初始化 F₀(x) = argmin_γ Σ L(yᵢ, γ)</text>
+        <text x="460" y="138" font-size="13" fill="#3B82F6">常数模型：MSE 下即 y 的均值 ȳ</text>
+
+        <rect x="440" y="178" width="480" height="330" rx="10" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+        <text x="458" y="204" font-size="14" font-weight="700" fill="#1D4ED8">迭代循环  m = 1, 2, …, M</text>
+
+        <rect x="460" y="224" width="200" height="74" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="472" y="250" font-size="13.5" font-weight="700" fill="#0F766E">① 计算负梯度</text>
+        <text x="472" y="274" font-size="12.5" fill="#134E4A">伪残差 r_im = −∂L/∂F</text>
+
+        <rect x="700" y="224" width="200" height="74" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="712" y="250" font-size="13.5" font-weight="700" fill="#0F766E">② 拟合 CART 回归树</text>
+        <text x="712" y="274" font-size="12.5" fill="#134E4A">以 (xᵢ, r_im) 为训练目标</text>
+
+        <rect x="460" y="318" width="200" height="74" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="472" y="344" font-size="13.5" font-weight="700" fill="#0F766E">③ 叶子最优值 γ_jm</text>
+        <text x="472" y="368" font-size="12.5" fill="#134E4A">区域内损失最小化</text>
+
+        <rect x="700" y="318" width="200" height="74" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="712" y="344" font-size="13.5" font-weight="700" fill="#0F766E">④ 加性更新</text>
+        <text x="712" y="368" font-size="12.5" fill="#134E4A">F_m = F_{m−1} + ν·Σ γ_jm</text>
+
+        <text x="460" y="424" font-size="13" fill="#64748B">每轮拟合「上一轮模型的负梯度」，等价于</text>
+        <text x="460" y="444" font-size="13" fill="#64748B">在函数空间沿损失下降最快的方向走一步</text>
+        <text x="460" y="480" font-size="13" fill="#B45309">ν 学习率：每次只迈出收缩后的一小步 → 防过拟合</text>
+
+        <rect x="440" y="516" width="480" height="64" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+        <text x="458" y="544" font-size="14.5" font-weight="700" fill="#15803D">输出强学习器：F̂(x) = F_M(x) = Σ_{m=0}^{M} ν·树_m(x)</text>
+        <text x="458" y="566" font-size="12.5" fill="#166534">（F₀ 视为 0 号常数树）</text>
+      </g>
+
+      <!-- 预测区 -->
+      <g>
+        <rect x="1000" y="60" width="240" height="150" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="1018" y="92" font-size="15" font-weight="700" fill="#334155">新样本 x</text>
+        <text x="1018" y="118" font-size="14" fill="#475569">待评估点位特征</text>
+        <text x="1018" y="142" font-size="13" fill="#64748B">无需重训练，直接前向</text>
+        <text x="1018" y="166" font-size="13" fill="#64748B">遍历每棵树到叶子求和</text>
+
+        <rect x="1000" y="268" width="240" height="150" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+        <text x="1018" y="300" font-size="15" font-weight="700" fill="#15803D">预测输出 ŷ</text>
+        <text x="1018" y="328" font-size="14" fill="#166534">回归：F_M(x) 直接为预测值</text>
+        <text x="1018" y="354" font-size="14" fill="#166534">分类：σ(F_M(x)) 为概率</text>
+        <text x="1018" y="382" font-size="13" fill="#15803D">例：预测新店日均客流</text>
+
+        <rect x="1000" y="470" width="240" height="130" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="1018" y="502" font-size="15" font-weight="700" fill="#B45309">业务应用</text>
+        <text x="1018" y="530" font-size="13.5" fill="#92400E">选址评分、进店率预测</text>
+        <text x="1018" y="552" font-size="13.5" fill="#92400E">特征重要性分析</text>
+        <text x="1018" y="574" font-size="13.5" fill="#92400E">销售基准与异常识别</text>
+      </g>
+
+      <!-- 数据流箭头 -->
+      <g stroke="#0F766E" stroke-width="2" fill="none">
+        <path d="M370,135 L420,135" marker-end="url(#ar1)"/>
+        <path d="M370,300 L420,240" marker-end="url(#ar1)"/>
+        <path d="M370,470 L420,360" marker-end="url(#ar1)"/>
+        <path d="M940,300 L1000,300" marker-end="url(#ar1)"/>
+        <path d="M680,600 L680,660 L1120,660 L1120,418" stroke="#64748B" marker-end="url(#ar2)"/>
+      </g>
+      <text x="560" y="652" font-size="13" fill="#64748B">训练产物（强学习器 F_M）注入预测阶段</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>训练数据 + 超参数 + 损失函数 → M 轮「负梯度→树→叶子值→加性更新」→ 强学习器 F_M；预测时新样本逐树前向相加，无需重训练。</div>
+  </div>
+
+  <!-- ============ 图 2 · Level 2 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：第 m 轮迭代的数据流与模块契约</span>
+      <span class="fig-q">核心问题：<b>每个模块的输入输出是什么、数据如何流转</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+        <marker id="ar4" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#B45309"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">第 m 轮迭代主链（数据流自左向右）</text>
+      <text x="860" y="36" font-size="15" font-weight="700" fill="#1E3A8A">全局组件（每轮共享）</text>
+
+      <!-- 模块 1 -->
+      <rect x="40" y="70" width="250" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="100" font-size="15" font-weight="700" fill="#0F766E">① 负梯度计算</text>
+      <text x="58" y="128" font-size="12.5" fill="#134E4A">输入：F_{m−1}(xᵢ), yᵢ, L</text>
+      <text x="58" y="150" font-size="12.5" fill="#134E4A">输出：伪残差向量</text>
+      <text x="58" y="178" font-size="13" font-weight="700" fill="#B45309">r_im = −∂L(yᵢ,F)/∂F</text>
+      <text x="58" y="212" font-size="12.5" fill="#64748B">MSE 下 r_im = yᵢ − F_{m−1}(xᵢ)</text>
+      <text x="58" y="234" font-size="12.5" fill="#64748B">即「残差」</text>
+
+      <!-- 模块 2 -->
+      <rect x="340" y="70" width="250" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="358" y="100" font-size="15" font-weight="700" fill="#0F766E">② CART 回归树拟合</text>
+      <text x="358" y="128" font-size="12.5" fill="#134E4A">输入：(xᵢ, r_im), 树超参</text>
+      <text x="358" y="150" font-size="12.5" fill="#134E4A">输出：叶区域划分</text>
+      <text x="358" y="180" font-size="13" font-weight="700" fill="#334155">{R₁m, R₂m, …, R_Jmm}</text>
+      <text x="358" y="212" font-size="12.5" fill="#64748B">分裂准则：最小化叶内</text>
+      <text x="358" y="234" font-size="12.5" fill="#64748B">目标（残差）方差（回归）</text>
+
+      <!-- 模块 3 -->
+      <rect x="640" y="70" width="250" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="658" y="100" font-size="15" font-weight="700" fill="#0F766E">③ 叶子最优值</text>
+      <text x="658" y="128" font-size="12.5" fill="#134E4A">输入：区域 R_jm, F_{m−1}, y</text>
+      <text x="658" y="150" font-size="12.5" fill="#134E4A">输出：叶子值向量</text>
+      <text x="658" y="178" font-size="13" font-weight="700" fill="#B45309">γ_jm = argmin_γ Σ L(yᵢ, F_{m−1}+γ)</text>
+      <text x="658" y="212" font-size="12.5" fill="#64748B">MSE 下：叶内残差均值</text>
+      <text x="658" y="234" font-size="12.5" fill="#64748B">γ_jm = mean(r 于 R_jm)</text>
+
+      <!-- 模块 4 -->
+      <rect x="940" y="70" width="250" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="958" y="100" font-size="15" font-weight="700" fill="#0F766E">④ 加性更新</text>
+      <text x="958" y="128" font-size="12.5" fill="#134E4A">输入：F_{m−1}, 树, γ, ν</text>
+      <text x="958" y="150" font-size="12.5" fill="#134E4A">输出：F_m（下一轮基）</text>
+      <text x="958" y="178" font-size="13" font-weight="700" fill="#B45309">F_m = F_{m−1} + ν·T_m</text>
+      <text x="958" y="212" font-size="12.5" fill="#64748B">T_m(x) = Σ_j γ_jm·1(x∈R_jm)</text>
+      <text x="958" y="234" font-size="12.5" fill="#64748B">ν 收缩：每轮只走一小步</text>
+
+      <!-- 主链箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M290,165 L340,165" marker-end="url(#ar3)"/>
+        <path d="M590,165 L640,165" marker-end="url(#ar3)"/>
+        <path d="M890,165 L940,165" marker-end="url(#ar3)"/>
+      </g>
+      <!-- 回流 -->
+      <g stroke="#64748B" stroke-width="1.8" fill="none" stroke-dasharray="6,4">
+        <path d="M1190,260 L1190,330 L140,330 L140,260" marker-end="url(#ar3)"/>
+      </g>
+      <text x="500" y="322" font-size="13" fill="#64748B">F_m 作为下一轮输入（迭代回路），直至 m = M</text>
+
+      <!-- 全局组件 -->
+      <g>
+        <rect x="860" y="380" width="360" height="64" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="878" y="408" font-size="13.5" font-weight="700" fill="#B45309">损失函数 L：</text>
+        <text x="878" y="430" font-size="12.5" fill="#92400E">决定负梯度形态（MSE / LogLoss / 自定义）</text>
+
+        <rect x="860" y="458" width="360" height="64" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="878" y="486" font-size="13.5" font-weight="700" fill="#B45309">收缩系数 ν：</text>
+        <text x="878" y="508" font-size="12.5" fill="#92400E">每棵树贡献乘 ν（如 0.1），强正则化手段</text>
+
+        <rect x="860" y="536" width="360" height="64" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="878" y="564" font-size="13.5" font-weight="700" fill="#B45309">树正则化：</text>
+        <text x="878" y="586" font-size="12.5" fill="#92400E">max_depth、min_samples_leaf、subsample 子采样</text>
+
+        <rect x="860" y="614" width="360" height="64" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+        <text x="878" y="642" font-size="13.5" font-weight="700" fill="#B91C1C">注意：</text>
+        <text x="878" y="664" font-size="12.5" fill="#991B1B">GBDT 串行——第 m 轮必须等第 m−1 轮完成</text>
+      </g>
+
+      <!-- 数据流标签 -->
+      <text x="60" y="300" font-size="12.5" fill="#0F766E" font-weight="700">数据流：y, F → r → (R_jm) → γ → F'</text>
+      <text x="60" y="320" font-size="12.5" fill="#64748B">维度：r ∈ ℝⁿ；树叶 J_m 个；γ ∈ ℝ^Jm</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>四个模块构成串行主链，每轮输入输出类型固定；损失函数、收缩系数与树正则化作为全局组件影响每一轮；模块间数据流为「伪残差 → 叶区域 → 叶子值 → 更新后模型」。</div>
+  </div>
+
+  <!-- ============ 图 3 · Level 3 内部计算（数值示例） ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：单轮迭代逐步演算（MSE 数值示例）</span>
+      <span class="fig-q">核心问题：<b>一轮迭代中每一步具体怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar5" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 数据表 -->
+      <rect x="40" y="60" width="540" height="250" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="90" font-size="14" font-weight="700" fill="#334155">样本数据（n=5，目标 y = 日均客流，单位：百人）</text>
+      <line x1="58" y1="104" x2="562" y2="104" stroke="#CBD5E1"/>
+      <text x="70" y="130" font-size="12.5" font-weight="700" fill="#334155">样本</text>
+      <text x="160" y="130" font-size="12.5" font-weight="700" fill="#334155">x₁ 商圈人口(万)</text>
+      <text x="290" y="130" font-size="12.5" font-weight="700" fill="#334155">x₂ 品牌数</text>
+      <text x="400" y="130" font-size="12.5" font-weight="700" fill="#334155">y</text>
+      <text x="470" y="130" font-size="12.5" font-weight="700" fill="#B91C1C">r = y − F₀</text>
+      <line x1="58" y1="140" x2="562" y2="140" stroke="#CBD5E1"/>
+      <g font-size="12.5" fill="#475569">
+        <text x="70" y="165">A</text><text x="160" y="165">2</text><text x="290" y="165">3</text><text x="400" y="165">6.0</text><text x="470" y="165" fill="#B91C1C">−0.2</text>
+        <text x="70" y="190">B</text><text x="160" y="190">1</text><text x="290" y="190">4</text><text x="400" y="190">5.5</text><text x="470" y="190" fill="#B91C1C">−0.7</text>
+        <text x="70" y="215">C</text><text x="160" y="215">8</text><text x="290" y="215">9</text><text x="400" y="215">8.0</text><text x="470" y="215" fill="#B91C1C">+1.8</text>
+        <text x="70" y="240">D</text><text x="160" y="240">6</text><text x="290" y="240">7</text><text x="400" y="240">7.5</text><text x="470" y="240" fill="#B91C1C">+1.3</text>
+        <text x="70" y="265">E</text><text x="160" y="265">3</text><text x="290" y="265">2</text><text x="400" y="265">4.0</text><text x="470" y="265" fill="#B91C1C">−2.2</text>
+      </g>
+      <line x1="58" y1="278" x2="562" y2="278" stroke="#CBD5E1"/>
+      <text x="70" y="296" font-size="12.5" fill="#64748B">F₀ = ȳ = (6.0+5.5+8.0+7.5+4.0)/5 = 6.2</text>
+
+      <!-- Step 1 -->
+      <rect x="620" y="60" width="620" height="104" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="638" y="90" font-size="14" font-weight="700" fill="#0F766E">Step 1 · 负梯度（MSE 下即残差）</text>
+      <text x="638" y="116" font-size="13" fill="#134E4A">r_im = yᵢ − F₀(xᵢ)，逐样本计算（见表右列）</text>
+      <text x="638" y="142" font-size="12.5" fill="#64748B">目标：让下一棵树专门学习「还没被解释的误差」</text>
+
+      <!-- Step 2 -->
+      <rect x="620" y="182" width="620" height="128" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="638" y="212" font-size="14" font-weight="700" fill="#0F766E">Step 2 · 用 (x, r) 训练 CART 回归树</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="638" y="240">根节点：x₁ ≤ 3.5 ？（选择最小化叶内残差方差的切分）</text>
+        <text x="638" y="262">左叶 {A, B, E}：r 均值 = (−0.2 −0.7 −2.2)/3 ≈ −1.03</text>
+        <text x="638" y="284">右叶 {C, D}：r 均值 = (1.8 + 1.3)/2 = +1.55</text>
+      </g>
+
+      <!-- Step 3 -->
+      <rect x="620" y="328" width="620" height="104" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="638" y="358" font-size="14" font-weight="700" fill="#B45309">Step 3 · 叶子最优值（MSE：叶内残差均值）</text>
+      <text x="638" y="384" font-size="13" fill="#92400E">γ₁m(左) = −1.03；γ₂m(右) = +1.55</text>
+      <text x="638" y="410" font-size="12.5" fill="#92400E">对一般损失：γ_jm = argmin_γ Σ_{R_jm} L(yᵢ, F_{m−1}+γ)</text>
+
+      <!-- Step 4 -->
+      <rect x="620" y="450" width="620" height="104" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="638" y="480" font-size="14" font-weight="700" fill="#15803D">Step 4 · 加性更新（ν = 0.1）</text>
+      <text x="638" y="506" font-size="13" fill="#166534">F₁(A) = 6.2 + 0.1×(−1.03) ≈ 6.10；F₁(C) = 6.2 + 0.1×1.55 = 6.36</text>
+      <text x="638" y="532" font-size="12.5" fill="#166534">其余样本同理；下一轮 m=2 以 F₁ 为基继续拟合新残差</text>
+
+      <!-- 收敛说明 -->
+      <rect x="40" y="330" width="540" height="224" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="58" y="360" font-size="14" font-weight="700" fill="#1E3A8A">多轮叠加 → 逼近目标</text>
+      <text x="58" y="392" font-size="13" fill="#334155">F_M(x) = 6.2 + ν·T₁(x) + ν·T₂(x) + … + ν·T_M(x)</text>
+      <text x="58" y="424" font-size="13" fill="#334155">每棵树只修正上一轮的剩余误差</text>
+      <text x="58" y="456" font-size="13" fill="#334155">训练集误差单调下降（配合 ν、深度、子采样防过拟合）</text>
+      <text x="58" y="496" font-size="12.5" fill="#64748B">示例数据为演示用示意数据（口径已标注）</text>
+
+      <!-- 数据流箭头 -->
+      <g stroke="#0F766E" stroke-width="2" fill="none">
+        <path d="M580,180 L620,180" marker-end="url(#ar5)"/>
+        <path d="M580,235 L620,235" marker-end="url(#ar5)"/>
+        <path d="M940,450 L940,554" marker-end="url(#ar5)"/>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>以 MSE + 5 个样本演示一轮完整迭代：残差 → 树切分 → 叶值 → 收缩更新。图示数据为演示用示意数据，非真实业务数据。</div>
+  </div>
+
+  <!-- ============ 图 4 · Level 4 数学机制与实现细节 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现细节：算法、公式与维度</span>
+      <span class="fig-q">核心问题：<b>精确的算法流程、梯度公式与张量维度</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 伪代码 -->
+      <rect x="40" y="60" width="560" height="560" rx="10" fill="#0F172A"/>
+      <text x="60" y="94" font-size="15" font-weight="700" fill="#F8FAFC">算法：Gradient Boosting（Friedman, 2001）</text>
+      <line x1="60" y1="106" x2="580" y2="106" stroke="#334155"/>
+      <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace" font-size="13.5" fill="#E2E8F0">
+        <text x="60" y="136">输入：{(xᵢ,yᵢ)}ⁿ, 可微损失 L, 迭代 M,</text>
+        <text x="60" y="158">      收缩 ν, 叶子数上限 J</text>
+        <text x="60" y="192">1  初始化 F₀(x) = argmin_γ Σ L(yᵢ,γ)</text>
+        <text x="60" y="228">2  for m = 1 to M:</text>
+        <text x="60" y="256">3    r_im = −[∂L(yᵢ,F(xᵢ))/∂F(xᵢ)]</text>
+        <text x="60" y="278" fill="#93C5FD">        |_{F = F_{m−1}},  i = 1..n</text>
+        <text x="60" y="310">4    以 (xᵢ, r_im) 拟合回归树 → 叶区域</text>
+        <text x="60" y="332" fill="#93C5FD">        {R_jm}, j = 1..J_m</text>
+        <text x="60" y="364">5    γ_jm = argmin_γ Σ_{xᵢ∈R_jm} L(yᵢ,</text>
+        <text x="60" y="386" fill="#93C5FD">        F_{m−1}(xᵢ) + γ)</text>
+        <text x="60" y="418">6    F_m(x) = F_{m−1}(x) + ν·Σ_j γ_jm</text>
+        <text x="60" y="440" fill="#93C5FD">        ·1(x ∈ R_jm)</text>
+        <text x="60" y="472">7  end for</text>
+        <text x="60" y="504">输出：F̂(x) = F_M(x)</text>
+      </g>
+
+      <!-- 损失表 -->
+      <rect x="640" y="60" width="600" height="230" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="658" y="92" font-size="14" font-weight="700" fill="#334155">常用损失函数 → 负梯度（实现中的直接目标）</text>
+      <line x1="658" y1="104" x2="1222" y2="104" stroke="#CBD5E1"/>
+      <text x="670" y="130" font-size="12.5" font-weight="700" fill="#334155">任务</text>
+      <text x="800" y="130" font-size="12.5" font-weight="700" fill="#334155">损失 L(y,F)</text>
+      <text x="1040" y="130" font-size="12.5" font-weight="700" fill="#334155">负梯度 r_im</text>
+      <line x1="658" y1="140" x2="1222" y2="140" stroke="#CBD5E1"/>
+      <text x="670" y="168" font-size="12.5" fill="#475569">回归</text>
+      <text x="800" y="168" font-size="12.5" fill="#475569">½(y−F)²（MSE）</text>
+      <text x="1040" y="168" font-size="12.5" fill="#B91C1C">yᵢ − F_{m−1}(xᵢ)</text>
+      <text x="670" y="200" font-size="12.5" fill="#475569">分类</text>
+      <text x="800" y="200" font-size="12.5" fill="#475569">−[y ln p + (1−y)ln(1−p)]，p=σ(F)</text>
+      <text x="1040" y="200" font-size="12.5" fill="#B91C1C">yᵢ − pᵢ</text>
+      <line x1="658" y1="216" x2="1222" y2="216" stroke="#CBD5E1"/>
+      <text x="670" y="240" font-size="12" fill="#64748B">σ(z) = 1/(1+e^(−z))；分类时最终输出 σ(F_M(x)) ∈ (0,1)</text>
+      <text x="670" y="264" font-size="12" fill="#64748B">MSE 负梯度退化为普通残差——「拟合残差」是最直观的特例</text>
+
+      <!-- 维度卡 -->
+      <rect x="640" y="312" width="600" height="308" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="658" y="344" font-size="14" font-weight="700" fill="#B45309">张量维度与实现约定</text>
+      <g font-size="13" fill="#92400E">
+        <text x="658" y="376">X ∈ ℝ^(n×p)：n 样本，p 特征（如 30 门店 × 12 特征）</text>
+        <text x="658" y="404">y ∈ ℝⁿ：连续目标（客流 / 销售额）</text>
+        <text x="658" y="432">r_m ∈ ℝⁿ：第 m 轮伪残差向量</text>
+        <text x="658" y="460">每棵树：二叉回归树，J_m 个叶区域，γ_m ∈ ℝ^Jm</text>
+        <text x="658" y="488">F_m(x) ∈ ℝ：模型输出；分类经 σ 映射为概率</text>
+        <text x="658" y="516">ν ∈ (0,1]：学习率；典型 0.01 ~ 0.1</text>
+        <text x="658" y="544">M：树数；典型数百 ~ 数千（与 ν 反向权衡）</text>
+        <text x="658" y="572">实现：XGBoost / LightGBM 对其做二阶导、直方图等加速</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>算法第 3、5 行分别对应「负梯度」与「叶子值」两个优化子问题；MSE 与 LogLoss 的负梯度形式简单明确；所有量均为向量/标量，维度已逐项标注。依据 Friedman (2001) 标准形式，未做改动。</div>
+  </div>
+
+  <div class="note">
+    <b>参考来源：</b>Friedman, J. H. (2001). <i>Greedy Function Approximation: A Gradient Boosting Machine</i>. The Annals of Statistics, 29(5), 1189–1232.
+    图示公式、算法步骤与维度均按论文标准形式整理；图 3 数值为演示用示意数据。
+  </div>
+
+</div>
+</body>
+</html>

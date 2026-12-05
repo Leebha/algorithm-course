@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模糊规则系统：Mamdani 与 TSK · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body><div class="page">
+  <div class="doc-head"><h1>模糊规则系统：Mamdani 与 TSK · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：规则强度是前件条件的满足程度，不是事件发生概率；结论分档与优先级分均为示意数值。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：模糊化 → 规则库 → 推理聚合 → 去模糊输出</span>
+      <span class="fig-q">核心问题：<b>一组程度条件如何经规则推理，合成可用于决策的结论</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 模糊化输入</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">指标映射到隶属度</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">客流饱满度 μ=0.7</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">商圈属性 μ=0.6</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">成交向好 μ=0.45</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 一组 0~1 程度值</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 规则库</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">形如 IF 条件 A 且 B</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">THEN 结论 C</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">每条规则带前件隶属函数</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">规则可逐条追溯与复核</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 业务知识写成可执行规则</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 推理与聚合</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">前件强度经 t-norm 合成</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">多条规则结论聚合</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">Mamdani：聚合模糊结论集</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">TSK：聚合各规则解析输出</text>
+<text x="686" y="218" font-size="13" fill="#1E293B">⇒ 得到可去模糊的结论</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 去模糊输出</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">Mamdani：重心法转单点分</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">TSK：加权平均直接出分</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">输出改造优先级与分档</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">保留触发规则与强度明细</text>
+<text x="1006" y="218" font-size="13" fill="#1E293B">⇒ 服务运营策略决策</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">本期在课程中的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第 56 期把硬标签改成隶属度，第 57 期确定程度值的 AND / OR / NOT 运算，第 58 期完成门店软分群</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第 59 期解决「推理」问题：把程度条件组织成 IF-THEN 规则，经强度合成与聚合，输出可执行结论</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">两条主流路线：Mamdani 结论是模糊集、需去模糊；TSK 结论是输入的解析表达式、可直接加权出分</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">判断标准：每条结论能追溯到触发它的规则与前件强度，输出分档或分值口径在版本内保持一致</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店改造优先级规则</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">示例规则：IF 客流时段饱满度=高 AND 商圈属性=高 THEN 改造优先级=高（Mamdani 口径）</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">区位：社区店 / 写字楼店 / 商圈店；业态：标准店 / 快取店 / 精品店；规则前件按区位与业态分别标定隶属函数</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">规则强度刻画条件满足程度，不随样本频率自动更新；隶属函数或规则变更需走版本评审后重跑</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">本期不训练预测模型：先用规则把业务经验结构化；后续 60 期 ANFIS 再讲如何用数据调整规则参数</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">注意：去模糊得到的单点分是程度结论的折算，不能读作成交概率；规则结论需结合簇画像与转化区间解释</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：模糊化 / 规则库 / 推理 / 聚合去模糊 / 维护</span>
+      <span class="fig-q">核心问题：<b>各模块交付什么，哪一处口径不冻结会让结论不可复算</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#0F766E">模块一：模糊化层</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">把客流、商圈属性、成交向好等指标映射为隶属度</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">隶属函数由业务边界与样本标定，输出统一落在 [0,1]</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">同一指标可对应多个语言值（高 / 中 / 低）的隶属度</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">输入口径与标准化方式在版本内冻结，保证可复算</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：规则库层</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">规则表存：前件指标、语言值、算子、结论类型与版本</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">前件可多条件组合，条件间用 t-norm（第 57 期口径）</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">Mamdani 结论为语言值（高 / 中 / 低）；TSK 结论为表达式</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">规则增删走评审，不在线上临时改阈值或隶属函数</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">模块三：推理引擎层</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">计算每条规则前件强度 w_i，即各条件隶属度的合成值</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">Mamdani：用 w_i 截断或缩放结论隶属函数</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">TSK：用 w_i 作为该规则解析输出的加权系数</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">规则间重叠部分保留，不做硬性互斥裁剪</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">模块四：聚合与去模糊层</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">聚合：多条规则结论合并为一个总结论（Mamdani 为集合）</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">Mamdani：重心法等把模糊集合折算为单点分</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">TSK：各规则输出按强度加权平均，直接得到结论分</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">输出同时保留分档、分值与触发规则明细，便于复核</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#B91C1C">模块五：落地与口径维护</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">监控：规则强度集中在两端还是挤在中段；结论分分布是否漂移</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">口径回查：隶属函数或规则表变更后，历史结论需可按新口径复算</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">版本：规则表、隶属函数参数、去模糊方法随版本冻结，变更视为新规则库</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">记录：规则来源、标定样本、聚合与去模糊方法留档，保证结论可追溯</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：前件强度 / 结论截断 / 聚合去模糊 / TSK 加权</span>
+      <span class="fig-q">核心问题：<b>两类路线各自怎么算，同一前件下结论为何口径不同</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算一：前件强度</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">w_i = T(μ_A1(x1), μ_A2(x2))</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">T 为选定 t-norm：min / 乘积 / Łukasiewicz</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">多条件按同一算子族逐层合成，跨规则不混用</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">示例：客流 0.7 且商圈 0.6，min 强度=0.6，乘积=0.42</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">计算二：Mamdani 结论截断</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">结论集 C_i(y) = min(w_i, μ_Ci(y))（或乘积缩放）</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">规则强度把结论隶属函数压到对应高度</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">语言值结论（高 / 中 / 低）保留为模糊集合</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">结论形状由隶属函数与强度共同决定，不是单点</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算三：聚合与重心去模糊</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">聚合：C(y) = max_i C_i(y)（或对应 t-conorm）</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">重心法：y* = ∫ y·C(y) dy / ∫ C(y) dy</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">取结论集合面积重心对应的单点分作为输出</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">也可用最大隶属度法，但重心法对重叠结论更平滑</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算四：TSK 规则输出与加权</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">规则结论：y_i = p_i·x1 + q_i·x2 + r_i</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">系数 p_i、q_i、r_i 为该规则的后件参数</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">总输出：y* = Σ w_i·y_i / Σ w_i</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">无显式去模糊步骤，加权平均直接给出解析分值</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">数值示意：同一前件下两条路线的差异</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">示例门店：客流饱满 0.7、商圈属性 0.6；规则一「高客流且高商圈」，规则二「中客流且中商圈」</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">Mamdani：两条规则分别截断「高」「中」结论集，聚合后按重心折算改造优先级分（示意 0.62）</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">TSK：规则一输出 y1、规则二输出 y2，按强度加权平均得到同一门店的优先级分（示意 0.58）</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">两者数值口径不同：Mamdani 结论先成集再折算，TSK 结论本就是表达式；选型取决于可解释性与训练需求</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与工程落地</span>
+      <span class="fig-q">核心问题：<b>两类路线性质、选型权衡、规则库留痕与落地边界</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学：Mamdani 路线性质</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">前件与后件都用模糊集表达，语义贴近业务语言</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">推理结果是模糊集合，必须经去模糊才得单点</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">聚合常用 max（Zadeh 并），与 t-conorm 口径一致</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">可解释性强，但后件参数不易由数据自动优化</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">数学：TSK 路线性质</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">后件是输入的线性（或高阶）解析表达式</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">输出为加权平均，形式连续可导，便于梯度训练</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">规则数量与后件参数决定模型复杂度，需防过拟合</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">结论不如 Mamdani 贴近自然语言，解释需反推规则</text><rect x="30" y="315" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="342" font-size="13.5" font-weight="700" fill="#B91C1C">选型：可解释 vs 可训练</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">业务经验明确、需逐条复核：优先 Mamdani</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">有数据可拟合、要求输出连续分值：优先 TSK</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">混合方案：前件用模糊规则，后件参数由数据调整</text>
+<text x="46" y="453" font-size="13" fill="#1E293B">选型需与输出口径一致：分档结论与连续分值不可混用</text><rect x="650" y="315" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="342" font-size="13.5" font-weight="700" fill="#0F766E">工程：门店规则库落地</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">规则表与隶属函数随版本留档，支持结论复算</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">输出页展示优先级分、分档与触发规则及强度</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">边界门店单列，跟踪空间改造、陈列调整后的结论变化</text>
+<text x="666" y="453" font-size="13" fill="#1E293B">规则上线前用历史样本回测，核对结论与转化区间一致性</text><rect x="30" y="585" width="1220" height="120" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="612" font-size="13.5" font-weight="700" fill="#B91C1C">三条落地禁忌</text>
+<text x="46" y="645" font-size="10" fill="#1E293B">把规则强度或去模糊分值当作成交概率 → 语义错位，区间与可加性不成立</text>
+<text x="46" y="664" font-size="10" fill="#1E293B">Mamdani 与 TSK 结论口径混用而不标注 → 分档与分值不可比、不可复算</text>
+<text x="46" y="683" font-size="10" fill="#1E293B">在线上临时改隶属函数或阈值、不留版本 → 历史结论无法回溯复核</text><rect x="30" y="720" width="1220" height="30" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="747" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 60 期 ANFIS——如何用神经网络学习与调整模糊规则的前件隶属函数和后件参数</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

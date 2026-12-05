@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模糊运算与模糊逻辑：t-norm / t-conorm · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body><div class="page">
+  <div class="doc-head"><h1>模糊运算与模糊逻辑：t-norm / t-conorm · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：隶属度与运算结果均为示意数值，用于说明表达方式；隶属度不是概率，t-norm / t-conorm 给出的是程度交并，不满足概率事件的可加性。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：模糊输入 → 算子 → 规则合成 → 业务输出</span>
+      <span class="fig-q">核心问题：<b>一组程度值如何经过模糊运算，合成可用于决策的结论</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="204" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 模糊输入</text>
+<text x="46" y="117" font-size="12" fill="#1E293B">各维度隶属度 0~1</text>
+<text x="46" y="140" font-size="12" fill="#1E293B">商圈 0.6 · 社区 0.3</text>
+<text x="46" y="163" font-size="12" fill="#1E293B">写字楼 0.1（示意）</text>
+<text x="46" y="186" font-size="12" fill="#1E293B">客流时段饱满度 0.7</text>
+<text x="46" y="209" font-size="12" fill="#1E293B">成交表现向好 0.45</text>
+<text x="46" y="232" font-size="12" fill="#1E293B">⇒ 一个门店一组程度值</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 模糊算子</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">交 AND：t-norm</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">并 OR：t-conorm</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">补 NOT：1 − 隶属度</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">可换 min/乘积/Łukasiewicz</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 组合程度，不做硬是非</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 规则合成</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">多条规则同时部分成立</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">每条规则取其最低强度</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">结论按强度加权聚合</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">保留规则间重叠信息</text>
+<text x="686" y="218" font-size="13" fill="#1E293B">⇒ 输出是程度，不是标签</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 业务输出</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">改造潜力分档与排序</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">空间/陈列调整优先级</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">可回溯到具体规则</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">混合属性不被强行归类</text>
+<text x="1006" y="218" font-size="13" fill="#1E293B">⇒ 服务运营策略决策</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">本期在课程中的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第 56 期把硬标签改成 0~1 的模糊集合：一个门店可同时对多个属性有非零隶属度</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第 57 期解决「组合」问题：多个程度值之间如何 AND / OR / NOT，以及多条规则如何合成一个结论</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">后续 58-65 期再讲模糊聚类、规则系统、ANFIS 与落地建模；本期只确定运算算子与合成口径</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">判断标准：组合结果能反映「各条件同时满足的程度」与「任一条件满足的程度」，且不丢失过渡信息</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：程度条件的组合</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">业务示例：规则「客流时段饱满 且 商圈属性较高」，两个条件都用隶属度表达，再用 t-norm 取组合强度</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">区位：社区店 / 写字楼店 / 商圈店；业态：标准店 / 快取店 / 精品店；九格各自的隶属口径可单独标定</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">隶属度刻画偏向程度，不要求同一维度各分量加总为 1；它与概率分布的可加性不是一回事</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">本期不训练预测模型：先把模糊量之间的运算规则定清楚，后续规则系统与网络才有可组合的前件</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">注意：t-norm 交运算给出的是「同时成立程度」，不能读作两个独立事件同时发生的概率</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：输入 / 算子 / 合成 / 输出 / 维护</span>
+      <span class="fig-q">核心问题：<b>五个模块各自交付什么，哪一处口径不冻结就会让结论不可复算</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#0F766E">模块一：隶属度输入层</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">静态隶属：区位类型、业态类型、面积与动线位置</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">动态隶属：客流时段饱满度、成交向好程度、复游倾向</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">隶属函数由业务边界与样本标定，输出统一落在 [0,1]</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">同一门店在不同属性上可同时取较高值，不做归一化强制</text><rect x="650" y="60" width="600" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：算子选择层</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">交 AND：选择一种 t-norm（min / 乘积 / Łukasiewicz）</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">并 OR：选择对应 t-conorm（max / 概率和 / Łukasiewicz</text>
+<text x="666" y="173" font-size="13" fill="#1E293B"> 和）</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">补 NOT：统一用 1 − μ，避免出现第二种补集口径</text>
+<text x="666" y="223" font-size="13" fill="#1E293B">算子一经选定需在全表冻结，跨规则不可混用</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">模块三：规则与合成层</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">每条规则形如「条件 A 且 条件 B → 结论 C」</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">规则强度 = 前件各条件隶属度经 t-norm 合成</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">多条规则结论按强度加权，重叠部分保留</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">规则库可解释：每条结论能追溯到触发它的规则</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">模块四：去模糊输出层</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">程度结论可直接分档，或经加权均值转为单点分</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">输出改造优先级、空间调整顺序与观察建议</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">保留各规则强度明细，便于复核而非只给总分</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">阈值调整属于业务策略，不改变底层隶属口径</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#B91C1C">模块五：落地与口径维护</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">监控：输入隶属分布漂移、规则强度集中在两端或全挤在中段</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">口径回查：门店属性重标定后，历史规则强度需可复算</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">版本：隶属函数与算子选择随版本冻结，变更视为新规则库</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">记录：规则表、隶属函数参数与样本来源留档，保证可追溯</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：交 / 并 / 补 / 规则加权合成</span>
+      <span class="fig-q">核心问题：<b>各类算子怎么算，同一条件下结果为何不同、如何取舍</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算一：t-norm 交运算</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">Zadeh min：T(a,b)=min(a,b)，最保守，只看较弱条件</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">乘积：T(a,b)=a·b，连续平滑，对弱条件更敏感</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">Łukasiewicz：T=max(0,a+b−1)，强交互，两条件都低时归零</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">示意 a=0.7,b=0.5：min=0.5，乘积=0.35，Łukasiewicz</text>
+<text x="46" y="223" font-size="13" fill="#1E293B">=0.2</text><rect x="650" y="60" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算二：t-conorm 并运算</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">Zadeh max：S(a,b)=max(a,b)，只看较强条件</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">概率和：S=1−(1−a)(1−b)，任一项高即抬高并集</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">Łukasiewicz 和：S=min(1,a+b)，两项叠加更快饱和</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">示意 a=0.7,b=0.5：max=0.7，概率和=0.85，Łukasiewicz</text>
+<text x="666" y="223" font-size="13" fill="#1E293B">=1.0</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#1D4ED8">计算三：补集与复合</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">补集：¬A 的隶属度 = 1 − μ_A</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">复合：先按括号层次套 t-norm / t-conorm / 补集</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">结合律允许重排括号，但同一层次算子需一致</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">避免在一条规则里混用不同族算子而不标注</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算四：规则合成与加权</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">第 i 条规则强度 w_i = 前件 t-norm 合成结果</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">结论聚合：输出 = Σ w_i·c_i / Σ w_i（加权均值口径）</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">也可保留各规则结论的程度区间，不强行压成单点</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">权重来自规则强度，不由主观打分另行给定</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">数值示意：同一组隶属度上的差异</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">示例门店：客流饱满 μ=0.7，商圈属性 μ=0.6，成交向好 μ=0.45</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">规则一「客流且商圈」：min=0.6 / 乘积=0.42；规则二「商圈或成交向好」：max=0.6</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">三种算子在同一组隶属度上结果不同，差异反映保守—交互强弱，不存在唯一正确值</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">选型由业务偏好决定：求稳用 min/max，求平滑用乘积，求强耦合用 Łukasiewicz</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与工程落地</span>
+      <span class="fig-q">核心问题：<b>算子公理、族间取舍、与概率的边界及规则库留痕</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学：t-norm 公理</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">交换律：T(a,b)=T(b,a)，条件顺序不影响交结果</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">结合律：T(T(a,b),c)=T(a,T(b,c))，可扩展到多条件</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">单调性：a≤c、b≤d ⇒ T(a,b)≤T(c,d)</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">单位元：T(a,1)=a；t-conorm 单位元为 S(a,0)=a</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B91C1C">数学：算子族的选择直觉</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">min/max 最易解释，结论贴近最弱/最强条件</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">乘积族连续可导，便于后续接入模糊网络训练</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">Łukasiewicz 族对同时成立要求最严，适合「缺一不可」场景</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">选型要与规则语义一致，不能只按数值大小挑</text><rect x="30" y="315" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="342" font-size="13.5" font-weight="700" fill="#1D4ED8">数学：与概率的边界</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">隶属度是程度，不是事件发生频率；不必满足加总为 1</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">t-norm 不是概率交事件：P(A∩B) 需独立性或联合分布前提</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">规则强度不随样本频率更新，除非重标隶属函数</text>
+<text x="46" y="453" font-size="13" fill="#1E293B">把隶属度当概率输入回归/分类模型，会扭曲其语义</text><rect x="650" y="315" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="342" font-size="13.5" font-weight="700" fill="#0F766E">工程：可解释规则库落地</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">规则表存：前件条件、算子、结论、强度口径与版本</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">隶属函数参数与标定样本一起留档，支持复算</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">输出页同时展示结论分与触发规则，运营可逐条复核</text>
+<text x="666" y="453" font-size="13" fill="#1E293B">规则增删走版本评审，不在线上临时改阈值</text><rect x="30" y="585" width="1220" height="120" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="612" font-size="13.5" font-weight="700" fill="#B91C1C">三条落地禁忌</text>
+<text x="46" y="645" font-size="10" fill="#1E293B">用 0.5 一刀切把隶属度重新变回硬标签 → 丢弃刚保留的过渡信息</text>
+<text x="46" y="664" font-size="10" fill="#1E293B">把 t-norm 结果当作概率参与概率模型 → 语义错位、区间失真</text>
+<text x="46" y="683" font-size="10" fill="#1E293B">不同规则混用不同算子族而不标注 → 合成结果不可解释、不可复算</text><rect x="30" y="720" width="1220" height="30" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="747" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 58 期模糊 C 均值 FCM 聚类——如何让门店按程度归属多个簇，而不是硬分到一类</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

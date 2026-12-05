@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PSM 倾向得分匹配 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>PSM 倾向得分匹配 · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）第 3 期。有可测混杂但无面板数据时的替代设计：估计"被处理的概率"（倾向得分），把高维协变量压成一个数，在处理组与对照组间找倾向得分相近的个体匹配，模拟随机分组。核心假设：可观测性（所有混杂都在 X 里、都可测）。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从高维混杂到倾向得分匹配</span>
+      <span class="fig-q">核心问题：<b>为什么用"一个数"就能替代 RCT 的随机分组</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">PSM 的本质：在"被处理概率"相同的人之间比结果，模拟"这些人本该被随机分到任意一组"。</text>
+
+      <!-- 左：原始混杂问题 -->
+      <rect x="40" y="60" width="360" height="400" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#B91C1C">原始问题：谁被处理不是随机的</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="128">可测混杂 X（高维、多维）：</text>
+        <text x="75" y="156">· 年龄、性别</text>
+        <text x="75" y="182">· 商圈等级、门店距离</text>
+        <text x="75" y="208">· 历史消费、历史进店频次</text>
+        <text x="75" y="234">· 会员等级、手机端</text>
+        <text x="60" y="278" fill="#B91C1C">直接比两组均值：混杂偏倚</text>
+        <text x="60" y="306" fill="#64748B">"领券的人本就更爱买"——X 不同，结果差里混着 X 的作用</text>
+        <text x="60" y="350" fill="#B45309">理想：在 X 完全相同的人之间比，但 X 维度太高无法直接配对</text>
+      </g>
+
+      <!-- 中：倾向得分压缩 -->
+      <rect x="440" y="60" width="380" height="400" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="460" y="92" font-size="14" font-weight="700" fill="#B45309">倾向得分：把 X 压成一个数</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="460" y="128" font-family="Cambria,serif">e(X) = P(T=1 | X)</text>
+        <text x="460" y="156" fill="#64748B">= 给定特征 X，这个人被分到处理组的概率</text>
+        <text x="460" y="196" fill="#15803D" font-weight="700">倾向得分定理（Rosenbaum & Rubin 1983）：</text>
+        <text x="460" y="224">在倾向得分 e(X) 相同的子群体里，</text>
+        <text x="460" y="250">处理 T 与原协变量 X 独立</text>
+        <text x="460" y="284" fill="#15803D" font-weight="700">→ 等于在这个子群里做了随机分组！</text>
+        <text x="460" y="324" fill="#64748B">高维 X 不再需要逐维匹配，只比"被处理概率"这一个数</text>
+      </g>
+
+      <!-- 右：匹配后 -->
+      <rect x="860" y="60" width="380" height="400" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="880" y="92" font-size="14" font-weight="700" fill="#15803D">匹配后：两组可比</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="880" y="128">处理组 A（领券）</text>
+        <text x="900" y="156" font-family="Cambria,serif">e=0.72</text>
+        <text x="880" y="196">对照组 B（未领券）</text>
+        <text x="900" y="224" font-family="Cambria,serif">e=0.71 ← 与 A 倾向得分相近</text>
+        <text x="880" y="268" fill="#15803D" font-weight="700">→ 匹配后 X 分布平衡，像 RCT</text>
+        <text x="880" y="300" fill="#15803D" font-weight="700">→ 均值差 = 处理效应 ATT</text>
+        <text x="880" y="340" fill="#64748B">只在"两组倾向得分有重叠"的区域里比</text>
+        <text x="880" y="372" fill="#64748B">（无重叠的个体无法匹配，丢弃）</text>
+      </g>
+
+      <!-- 箭头 -->
+      <line x1="400" y1="260" x2="440" y2="260" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <line x1="820" y1="260" x2="860" y2="260" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- 一句话本质 -->
+      <rect x="40" y="490" width="1200" height="100" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="525" font-size="14" font-weight="700" fill="#1D4ED8">PSM 的本质</text>
+      <text x="60" y="558" font-size="13" fill="#1E3A8A">找"本来很可能被处理、但实际没被处理"的人当对照。在倾向得分相同的对子之间，处理与特征独立，于是均值差无偏估计因果效应——模拟了"这些人被随机分到两组"的 RCT 状态。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>高维混杂不可逐维匹配；倾向得分把多维压成一个"被处理概率"，在这个一维分数上找对子，就等价于在同特征子群里做随机分组。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：倾向得分估计与匹配方法</span>
+      <span class="fig-q">核心问题：<b>怎么算 e(X)、怎么找匹配对子</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">两步：先用协变量 X 预测是否被处理，得到倾向得分；再在两组间按这个分数找匹配对子。</text>
+
+      <!-- 模块1：估计倾向得分 -->
+      <rect x="40" y="60" width="580" height="260" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#B45309">模块 A：估计倾向得分 e(X)</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="128" font-family="Cambria,serif">P(T=1 | X) → Logistic / 机器学习模型</text>
+        <text x="60" y="160" fill="#64748B">用全部协变量 X 回归处理 T，输出每人被处理的概率</text>
+        <text x="60" y="196" font-weight="700">注意：</text>
+        <text x="60" y="224">· 倾向得分模型只需预测准，不要求因果；可加交互项/非线性</text>
+        <text x="60" y="252">· 关键不是模型多复杂，而是"所有混杂变量都进了 X"</text>
+        <text x="60" y="288" fill="#B91C1C" font-weight="700">· 若有未测混杂，PSM 永远补不回来（这是它与 RCT 的根本差距）</text>
+      </g>
+
+      <!-- 模块2：匹配 -->
+      <rect x="660" y="60" width="580" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="92" font-size="14" font-weight="700" fill="#1D4ED8">模块 B：匹配方法</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="680" y="128" font-weight="700">最近邻匹配：</text>
+        <text x="700" y="152">每个处理个体，找倾向得分最接近的对照（1:1 或 1:k）</text>
+        <text x="680" y="184" font-weight="700">卡尺匹配：</text>
+        <text x="700" y="208">只在分数差小于阈值（如 0.05）内匹配，避免错配</text>
+        <text x="680" y="240" font-weight="700">核匹配 / 加权匹配：</text>
+        <text x="700" y="264">用对照组全部信息按距离加权，不丢弃样本</text>
+        <text x="680" y="296" fill="#15803D">→ 卡尺最近邻最常用；重叠差时用核匹配保样本量</text>
+      </g>
+
+      <!-- 重叠区域 -->
+      <rect x="40" y="350" width="1200" height="260" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="60" y="382" font-size="14" font-weight="700" fill="#334155">共同支撑区域（common support）：PSM 只在两组分数重叠处有效</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="60" y="418">处理组倾向得分分布：集中在高分端（被处理的人本就特征偏向处理）</text>
+        <text x="60" y="448">对照组倾向得分分布：集中在低分端</text>
+        <text x="60" y="484" fill="#15803D" font-weight="700">→ 只有两组重叠的区间（中间部分）才有对照可配，才能估计 ATT</text>
+        <text x="60" y="514" fill="#B91C1C">→ 处理组里分数特别高的人，找不到相似对照（这些人"天生就该被处理"），PSM 无法为他们估计效应</text>
+        <text x="60" y="548" fill="#B45309">落地：先画两组倾向得分分布图，看重叠程度；重叠差说明选择偏倚太大，PSM 不适用</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>第一步估计被处理概率，第二步按这个概率找对子；重叠区域是 PSM 的有效区间，处理组极端值无法匹配。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：ATT 估计量与平衡检验</span>
+      <span class="fig-q">核心问题：<b>匹配完了怎么算出因果效应、怎么验证匹配有效</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- ATT 公式 -->
+      <rect x="40" y="50" width="600" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#15803D">估计量：ATT（处理组平均处理效应）</text>
+      <text x="60" y="128" font-size="16" font-family="Cambria,serif" fill="#166534">ATT = E[Y(1)−Y(0) | T=1]</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="166" fill="#64748B">= 在匹配后的样本里，</text>
+        <text x="60" y="194" font-weight="700">处理组平均结果 − 匹配对照平均结果</text>
+        <text x="60" y="230" fill="#64748B">演示用示意数据：</text>
+        <text x="75" y="258">匹配后处理组进店率 32%，匹配对照 27%</text>
+        <text x="75" y="286" font-weight="700" fill="#15803D">→ ATT ≈ +5 个百分点（净因果效应）</text>
+        <text x="60" y="322" fill="#64748B">对比未匹配的原始差：35% vs 25% = +10pp（含混杂偏倚）</text>
+      </g>
+
+      <!-- 平衡检验 -->
+      <rect x="660" y="50" width="580" height="300" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#1D4ED8">平衡性检验：匹配是否真的消除了混杂</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="680" y="120" font-weight="700">标准化均值差 SMD：</text>
+        <text x="692" y="148">匹配后每个协变量在两组的均值差</text>
+        <text x="692" y="176" fill="#15803D" font-weight="700">标准：SMD &lt; 0.1 → 平衡良好（像 RCT）</text>
+        <text x="680" y="216" font-weight="700">对比匹配前后：</text>
+        <text x="692" y="244">匹配前 SMD 大（两组特征差很多）</text>
+        <text x="692" y="272">匹配后各协变量 SMD 都应 &lt; 0.1</text>
+        <text x="680" y="308" fill="#B91C1C">→ 匹配后仍有 SMD 大的变量：该变量没平衡好，要重新调模型/匹配</text>
+      </g>
+
+      <!-- 计算流程 -->
+      <rect x="40" y="380" width="1200" height="240" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="412" font-size="14" font-weight="700" fill="#B45309">标准计算流程（六步）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="448">① 收集全部可测混杂 X（年龄/商圈/消费/历史行为…）</text>
+        <text x="60" y="478">② 用 X 回归 T，估计每人倾向得分 e(X)</text>
+        <text x="60" y="508">③ 画倾向得分分布图，确定共同支撑区域</text>
+        <text x="60" y="538">④ 卡尺最近邻匹配，得到配对样本</text>
+        <text x="60" y="568">⑤ 平衡性检验：匹配后 SMD 是否全部 &lt; 0.1</text>
+        <text x="60" y="598">⑥ 在匹配样本上算两组均值差 = ATT，报告置信区间（自助法）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>匹配后的均值差是因果效应；但必须先通过平衡性检验（SMD&lt;0.1），证明两组特征真的平衡了，这个差才可信。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：假设、陷阱与与其他方法对比</span>
+      <span class="fig-q">核心问题：<b>PSM 什么时候会给出错结论</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 核心假设 -->
+      <rect x="40" y="50" width="580" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B91C1C">核心假设：可观测性（条件独立性）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="120" font-family="Cambria,serif">Y(1), Y(0) ⫫ T | X</text>
+        <text x="60" y="152">= 在控制了 X 后，潜在结果与是否被处理独立</text>
+        <text x="60" y="188" font-weight="700" fill="#B91C1C">含义：所有影响处理分配和结果的混杂，都被你测到、放进 X 了</text>
+        <text x="60" y="222" fill="#64748B">· 只要有一个关键混杂没测到，PSM 结论就偏</text>
+        <text x="60" y="252" fill="#64748B">· 这是 PSM 与 RCT 的根本差距：RCT 连未测混杂都平衡</text>
+        <text x="60" y="286" fill="#B45309">→ 做 PSM 前先想：关键混杂真的都有数据吗？</text>
+      </g>
+
+      <!-- 常见陷阱 -->
+      <rect x="660" y="50" width="580" height="260" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#B45309">常见陷阱</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="680" y="118">· 只放"容易拿到"的变量，漏掉关键动机/偏好类混杂</text>
+        <text x="680" y="148">· 匹配后平衡性检验不做，或 SMD 仍大就直接下结论</text>
+        <text x="680" y="178">· 处理组极端值找不到对照，却强行匹配（错配）</text>
+        <text x="680" y="208">· 样本太小，匹配后剩余样本不足以估计</text>
+        <text x="680" y="238">· 与 DID 混淆：PSM 适合单期截面数据，有面板时应 PSM+DID 联用</text>
+        <text x="680" y="274" fill="#15803D">→ 稳健做法：不同匹配方法/卡尺做敏感性分析，结果应一致</text>
+      </g>
+
+      <!-- 方法对比 -->
+      <rect x="40" y="340" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="372" font-size="14" font-weight="700" fill="#0F766E">三种观察性方法的适用边界（与 RCT 对比）</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="408" font-weight="700">RCT：</text>
+        <text x="140" y="408">能随机分组时首选；平衡一切混杂（可测+不可测）；金标准</text>
+        <text x="60" y="444" font-weight="700">DID：</text>
+        <text x="140" y="444">有面板（前后多期）+ 可比对照组；靠平行趋势；控制不随时间变的混杂</text>
+        <text x="60" y="480" font-weight="700">PSM：</text>
+        <text x="140" y="480">单期截面数据、无面板；所有关键混杂都可测；靠可观测性假设</text>
+        <text x="60" y="520" font-weight="700">联用：</text>
+        <text x="140" y="520" fill="#15803D">PSM+DID（先匹配找可比对照、再做差分）是商业评估中最稳的组合</text>
+        <text x="60" y="556" fill="#64748B">→ 选方法第一问：有没有面板？关键混杂能不能测？能不能随机？</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>PSM 的命门是"所有混杂都可测"——未测混杂它补不回来。它是单期截面数据下的选择，有面板优先 DID，能随机优先 RCT。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 定位：</b>RCT（能随机）→ DID（有面板+平行趋势）→ PSM（单期+混杂可测）→ IV（有未测混杂但能找到工具变量）。方法越往后，识别假设越强、对数据要求越刁钻，但都是在"做不了 RCT"时尽量逼近因果可比。
+  </div>
+
+</div>
+</body>
+</html>

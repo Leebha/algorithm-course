@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>随机森林 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>随机森林 · C4 分层技术图解</h1>
+    <p>依据 Breiman (2001) Random Forests 原始论文整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：Bagging 集成与聚合</span>
+      <span class="fig-q">核心问题：<b>多棵树如何合成一个稳的预测</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="300" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#0F766E">训练集</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">n 家门店</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">原始样本池</text><line x1="355" y1="150" x2="415" y2="150" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><line x1="355" y1="210" x2="415" y2="210" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><line x1="355" y1="270" x2="415" y2="270" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="420" y="60" width="330" height="91" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="436" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">Bootstrap 样本 1</text>
+<text x="436" y="123" font-size="13" fill="#1E293B">有放回抽样，约 63% 唯一样本</text><rect x="420" y="180" width="330" height="91" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="436" y="207" font-size="13.5" font-weight="700" fill="#1D4ED8">Bootstrap 样本 2</text>
+<text x="436" y="243" font-size="13" fill="#1E293B">随机特征子集 mtry 个特征</text><rect x="420" y="300" width="330" height="91" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="436" y="327" font-size="13.5" font-weight="700" fill="#1D4ED8">… 共 B 棵（常 100~500）</text>
+<text x="436" y="363" font-size="13" fill="#1E293B">每棵独立生长，不剪枝</text><line x1="755" y1="115" x2="815" y2="115" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><line x1="755" y1="235" x2="815" y2="235" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><line x1="755" y1="355" x2="815" y2="355" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="820" y="60" width="410" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="836" y="87" font-size="13.5" font-weight="700" fill="#15803D">聚合</text>
+<text x="836" y="123" font-size="13" fill="#1E293B">回归：取 B 个预测的均值</text>
+<text x="836" y="148" font-size="13" fill="#1E293B">分类：多数投票或概率平均</text>
+<text x="836" y="173" font-size="13" fill="#1E293B">关键：方差随 B 增大而下降</text>
+<text x="836" y="198" font-size="13" fill="#1E293B">不同树之间相关性越低，</text>
+<text x="836" y="223" font-size="13" fill="#1E293B">  集成收益越大</text><rect x="50" y="440" width="1180" height="110" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="467" font-size="13.5" font-weight="700" fill="#B45309">为什么集成有效</text>
+<text x="66" y="502" font-size="12" fill="#1E293B">单棵树的误差可分解为偏差² + 方差；随机森林几乎不改变偏差，但显著压低方差</text>
+<text x="66" y="525" font-size="12" fill="#1E293B">两处随机性（样本 + 特征）保证树之间不雷同，否则平均再多也不降方差</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：两处随机性与 OOB</span>
+      <span class="fig-q">核心问题：<b>随机性加在哪里，代价是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="380" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">随机性 ①：样本</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">有放回抽样 n 个样本</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">每棵树的训练集不同</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">约 36.8% 样本未被抽中</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">→ 构成 OOB（袋外）集合</text><rect x="460" y="70" width="380" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#B45309">随机性 ②：特征</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">每个节点只从 mtry 个特征中选</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">分类常用 mtry ≈ √p</text>
+<text x="476" y="183" font-size="13" fill="#1E293B">回归常用 mtry ≈ p/3</text>
+<text x="476" y="208" font-size="13" fill="#1E293B">削弱强特征垄断 → 树更差异化</text><rect x="870" y="70" width="360" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="97" font-size="13.5" font-weight="700" fill="#15803D">OOB 评估</text>
+<text x="886" y="133" font-size="13" fill="#1E293B">用未被抽中的样本评估该树</text>
+<text x="886" y="158" font-size="13" fill="#1E293B">汇总即近似留一交叉验证</text>
+<text x="886" y="183" font-size="13" fill="#1E293B">无需额外划分验证集</text>
+<text x="886" y="208" font-size="13" fill="#1E293B">样本很少时（&lt;500 家店）</text>
+<text x="886" y="233" font-size="13" fill="#1E293B">  这条路径特别有价值</text><rect x="50" y="410" width="1180" height="116" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="437" font-size="13.5" font-weight="700" fill="#B91C1C">代价：可解释性下降</text>
+<text x="66" y="473" font-size="13" fill="#1E293B">B 棵树无法像单棵树那样画出路径，只能给出特征重要性（分裂增益的加权累计）</text>
+<text x="66" y="498" font-size="13" fill="#1E293B">重要性偏向高基数与连续特征，需用置换重要性（permutation importance）交叉验证</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：训练与评估链路</span>
+      <span class="fig-q">核心问题：<b>工程上如何跑通并验收</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="215" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 参数设定</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">B 棵树数</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">mtry 与深度</text>
+<text x="61" y="203" font-size="13" fill="#1E293B">叶最小样本</text><line x1="265" y1="205" x2="315" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="90" width="215" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">② 并行训练</text>
+<text x="336" y="153" font-size="13" fill="#1E293B">各树相互独立</text>
+<text x="336" y="178" font-size="13" fill="#1E293B">可完全并行</text><line x1="540" y1="205" x2="590" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="595" y="90" width="215" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="611" y="117" font-size="13.5" font-weight="700" fill="#B45309">③ OOB 评估</text>
+<text x="611" y="153" font-size="13" fill="#1E293B">袋外误差曲线</text>
+<text x="611" y="178" font-size="13" fill="#1E293B">随 B 收敛</text><line x1="815" y1="205" x2="865" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="870" y="90" width="215" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="117" font-size="13.5" font-weight="700" fill="#15803D">④ 重要性</text>
+<text x="886" y="153" font-size="13" fill="#1E293B">不纯度重要性</text>
+<text x="886" y="178" font-size="13" fill="#1E293B">置换重要性</text><line x1="1090" y1="205" x2="1140" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1145" y="90" width="90" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1161" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">⑤ 部署</text>
+<text x="1161" y="153" font-size="13" fill="#1E293B">模型固化</text>
+<text x="1161" y="178" font-size="13" fill="#1E293B">月度重训</text><rect x="45" y="380" width="1180" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="61" y="407" font-size="13.5" font-weight="700" fill="#B45309">验收口径</text>
+<text x="61" y="443" font-size="13" fill="#1E293B">OOB 误差曲线在 B≈200 后基本平稳；继续加树收益递减但成本线性上升</text>
+<text x="61" y="468" font-size="13" fill="#1E293B">分区位评估：社区店/写字楼店/商圈店 × 标准店/快取店/精品店，至少 6 个格子单独看指标</text>
+<text x="61" y="493" font-size="13" fill="#1E293B">与线性回归/单棵树基线对比，增益需在统计上显著（配对检验，而非只看均值）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>方差公式与选址用法</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">单树方差 σ²，树间相关系数 ρ</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">集成方差 ≈ ρσ² + (1−ρ)σ²/B</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">→ B→∞ 时方差下限为 ρσ²</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">→ 降低 ρ 比增加 B 更有效</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">这正是「随机特征子集」的理论动机</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">门店选址中的用法</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">输出：候选点位的转化率点估计</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">区间：用 B 棵树的分布给出置信带</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">排序：同预算下按期望转化率优先</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">归因：置换重要性找可控因子</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">   （动线、陈列面积可改；租金不可改）</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">用不纯度重要性下结论 → 高基数特征（如商圈 ID）被系统性高估</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">样本仅数百家店却开 1000 棵树 → 单棵树本身极不稳定，集成也只是稳定地错</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">不做时间外验证 → 门店数据有时间漂移，随机划分会高估泛化能力</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

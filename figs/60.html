@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANFIS 自适应神经模糊推理系统 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body><div class="page">
+  <div class="doc-head"><h1>ANFIS 自适应神经模糊推理系统 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：ANFIS 输出是规则加权的连续分值，不是成交概率；隶属函数与后件系数由样本拟合，规则条数随输入语言值组合增长，小样本需防过拟合。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：输入 → 隶属函数 → 规则权重 → 后件加权 → 求和输出</span>
+      <span class="fig-q">核心问题：<b>模糊规则的参数如何被神经网络结构组织起来，并用数据调整</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="240" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 指标输入</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">客流饱满度 x1</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">商圈属性 x2</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">成交向好等辅助指标</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">输入口径与标准化冻结</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 一组连续业务指标</text><line x1="270" y1="157" x2="290" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="290" y="55" width="270" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="306" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 模糊化隶属函数</text>
+<text x="306" y="118" font-size="13" fill="#1E293B">指标映射到语言值隶属度</text>
+<text x="306" y="143" font-size="13" fill="#1E293B">如 高/中/低 的 μ</text>
+<text x="306" y="168" font-size="13" fill="#1E293B">隶属函数参数可学习</text>
+<text x="306" y="193" font-size="13" fill="#1E293B">⇒ 程度值 0~1</text><line x1="560" y1="157" x2="580" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="580" y="55" width="270" height="158" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="596" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 规则强度与归一化</text>
+<text x="596" y="117" font-size="12" fill="#1E293B">前件强度 w_i（乘积 t-norm）</text>
+<text x="596" y="140" font-size="12" fill="#1E293B">归一化 w̄_i = w_i/Σw_j</text>
+<text x="596" y="163" font-size="12" fill="#1E293B">每条规则占总触发的比例</text>
+<text x="596" y="186" font-size="12" fill="#1E293B">⇒ 规则权重分布</text><line x1="850" y1="157" x2="870" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="870" y="55" width="380" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 后件加权与求和输出</text>
+<text x="886" y="118" font-size="13" fill="#1E293B">TSK 后件 f_i = p_i·x1+q_i·x2</text>
+<text x="886" y="143" font-size="13" fill="#1E293B">+r_i</text>
+<text x="886" y="168" font-size="13" fill="#1E293B">按归一化强度加权：Σ w̄_i·f_i</text>
+<text x="886" y="193" font-size="13" fill="#1E293B">输出连续预测分值与触发规则</text>
+<text x="886" y="218" font-size="13" fill="#1E293B">⇒ 服务改造优先级 / 转化预判</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">本期在课程中的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第 56–58 期建立隶属度、模糊运算与软分群，第 59 期给出 Mamdani / TSK 规则推理框架</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第 60 期解决「规则参数怎么定」的问题：用神经网络的可学习结构承载模糊规则，前件隶属函数与后件系数由样本调整</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">本质是 TSK（Sugeno）模糊系统的神经化实现：五层结构对应模糊化、触发强度、归一化、后件、求和</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">判断标准：输出既能追溯到触发规则与权重，参数又能由历史样本拟合；规则语义在训练后仍可被业务复核</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化预判的自适应规则</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">示例输入：客流时段饱满度、商圈竞争属性；输出：改造优先级 / 转化预判分值</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">区位：社区店 / 写字楼店 / 商圈店；业态：标准店 / 快取店 / 精品店；样本按区位与业态分层标定</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">隶属函数形状与后件系数从历史门店样本学习，不再只靠人工拍阈值；规则条数与语言值数量需事先设定</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">本期不训练端到端黑盒模型：保留 IF-THEN 规则骨架，仅在规则内部调参数；输出分值仍需结合簇画像与转化区间解释</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">注意：加权输出是规则结论的折算分，不能读作成交概率；参数随样本漂移后需回测口径一致性</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：模糊化 / 规则强度 / 归一化 / 后件输出 / 混合学习</span>
+      <span class="fig-q">核心问题：<b>各层交付什么，哪一处参数口径不冻结会让结论不可复算</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：模糊化层（Layer 1）</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">每个输入指标挂一组隶属函数（高斯 / 钟形 / 三角）</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">输出各语言值的隶属度 μ_A(x)，参数为中心、宽度等</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">隶属函数形状可由梯度更新调整，区间仍落在 [0,1]</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">同一指标多语言值隶属度可重叠，不做硬性互斥</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#B45309">模块二：规则强度层（Layer 2）</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">每条规则对应一组前件语言值组合</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">强度 w_i = 各前件隶属度的乘积（乘积 t-norm）</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">规则总数随输入与语言值数量组合增长，需控规模</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">规则表事先定义，学习只调参数不在线上增删规则</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">模块三：归一化层（Layer 3）</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">w̄_i = w_i / Σ_j w_j，把强度折算为相对比例</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">保证各规则权重之和为 1，后件加权可直接比较</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">归一化后弱规则贡献被自动压低，强规则占主导</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">与第 59 期 TSK 加权口径一致，便于横向复核</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">模块四：后件层与输出层（Layer 4–5）</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">后件 f_i = p_i·x1 + q_i·x2 + r_i（一阶 Sugeno）</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">Layer 4 输出 w̄_i·f_i；Layer 5 求和得总输出</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">后件为线性表达式，形式连续可导，便于最小二乘估计</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">输出页保留各规则权重、后件系数与最终分值明细</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#B91C1C">模块五：混合学习与口径维护</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">前向：固定前件参数，用最小二乘估计后件线性系数</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">反向：按误差梯度更新隶属函数参数（中心、宽度）</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">监控：规则权重集中在两端还是挤在中段；输出分分布是否漂移</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">版本：隶属函数、后件系数、规则表随版本冻结，变更视为新模型并留档</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：隶属度 / 触发强度 / 归一化 / 后件加权求和</span>
+      <span class="fig-q">核心问题：<b>五层各自怎么算，混合学习如何分工更新两类参数</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算一：隶属度</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">O_i^1 = μ_Ai(x)</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">示例高斯：μ(x) = exp(-(x-c)²/(2σ²))</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">c 为中心、σ 为宽度，属可学习前件参数</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">隶属度刻画指标属于某语言值的程度</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">计算二：规则触发强度</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">w_i = μ_Ai(x1) · μ_Bi(x2)</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">乘积 t-norm 合成多条件前件</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">每条规则的强度由其前件隶属度共同决定</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">跨规则使用同一算子族，不混用 min / 乘积</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算三：归一化强度</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">w̄_i = w_i / (Σ_j w_j)</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">分母为当前输入下所有规则强度之和</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">归一化把绝对强度转成规则间相对比例</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">多条规则重叠时按比例分配，不做硬裁剪</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算四：后件与总输出</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">f_i = p_i·x1 + q_i·x2 + r_i</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">规则贡献：w̄_i · f_i</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">总输出：y = Σ_i w̄_i · f_i</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">后件系数由最小二乘在前向步估计</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">数值示意：两条规则对同一门店的加权</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">示例门店：客流饱满 0.7、商圈属性 0.6；规则一「高客流且高商圈」，规则二「中客流且中商圈」</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">强度 w1=0.42、w2=0.24；归一化 w̄1=0.64、w̄2=0.36；两条规则后件 f1、f2 按比例加权得最终优先级分（示意 0.60）</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">前向步先拟合 p/q/r 等后件系数，反向步再调隶属函数中心与宽度；两步交替直至误差收敛</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">同一前件下 ANFIS 与第 59 期人工 TSK 的差异：系数不是人工设定，而是由样本最小二乘 / 梯度学习得到</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与工程落地</span>
+      <span class="fig-q">核心问题：<b>折中性质、局限边界、选型权衡与门店落地口径</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">性质：可解释与可训练的折中</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">保留模糊规则骨架，结论可追溯到触发规则与权重</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">后件线性、输出连续可导，支持数据驱动拟合</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">前件隶属函数可学习，弥补人工阈值不够贴合样本的问题</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">介于纯规则系统与端到端神经网络之间，透明度中等</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">局限：规模、局部最优与过拟合</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">规则数随输入与语言值组合增长，维度高时易爆炸</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">隶属函数优化可能陷入局部最优，初值影响结果</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">小样本上参数易过拟合，需交叉验证与样本分层</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">参数训练后规则语义变弱，需反推规则才能向业务解释</text><rect x="30" y="315" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="342" font-size="13.5" font-weight="700" fill="#B91C1C">选型：何时用 ANFIS</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">业务已有模糊规则骨架、但阈值 / 系数需贴合数据：优先</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">样本量有限、要求输出可追溯到规则：优于纯黑盒网络</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">输入维度很高、规则组合失控：先做特征筛选或降级规则</text>
+<text x="46" y="453" font-size="13" fill="#1E293B">目标是成交概率校准：ANFIS 分值需另接概率校准层</text><rect x="650" y="315" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="342" font-size="13.5" font-weight="700" fill="#0F766E">工程：门店自适应规则落地</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">规则表、隶属函数与后件系数随版本留档，支持复算</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">输出页展示优先级分、规则权重、后件系数与触发规则</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">边界门店单列，跟踪空间改造、陈列调整后的输出变化</text>
+<text x="666" y="453" font-size="13" fill="#1E293B">上线前用历史样本回测，核对分值与转化区间的一致性</text><rect x="30" y="585" width="1220" height="120" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="612" font-size="13.5" font-weight="700" fill="#B91C1C">三条落地禁忌</text>
+<text x="46" y="645" font-size="10" fill="#1E293B">把加权输出分值直接当作成交概率 → 语义错位，区间与可加性不成立</text>
+<text x="46" y="664" font-size="10" fill="#1E293B">线上临时改隶属函数或规则条数、不留版本 → 历史结论无法回溯复核</text>
+<text x="46" y="683" font-size="10" fill="#1E293B">小样本盲目增加语言值与规则 → 参数冗余、过拟合，规则间权重失稳</text><rect x="30" y="720" width="1220" height="30" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="747" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 61 期——模糊性 vs 概率 vs 贝叶斯不确定性，以及门店模糊规则的落地边界</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

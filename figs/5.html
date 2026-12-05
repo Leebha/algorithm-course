@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>决策树 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>决策树 · C4 分层技术图解</h1>
+    <p>依据 CART（Breiman 等, 1984）与 C4.5 分裂准则整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：递归分裂的端到端流程</span>
+      <span class="fig-q">核心问题：<b>一棵树是如何长出来的</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="330" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#0F766E">① 输入</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">样本：门店行</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">特征：面积、区位、业态、</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">  陈列面积、动线长度、租金</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">目标：转化率（回归）或</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">  是否高转化（分类）</text><line x1="385" y1="210" x2="455" y2="210" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="460" y="70" width="400" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">② 递归分裂</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">在每个节点扫描所有特征与切分点</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">选「使不纯度下降最多」的那一刀</text>
+<text x="476" y="183" font-size="13" fill="#1E293B">把样本分成左右两支，递归进行</text>
+<text x="476" y="208" font-size="13" fill="#1E293B">直到满足停止条件：深度上限、</text>
+<text x="476" y="233" font-size="13" fill="#1E293B">  叶子最小样本数、增益阈值</text><line x1="865" y1="210" x2="935" y2="210" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="940" y="70" width="290" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="956" y="97" font-size="13.5" font-weight="700" fill="#15803D">③ 输出</text>
+<text x="956" y="133" font-size="13" fill="#1E293B">叶节点值 = 该区域样本均值</text>
+<text x="956" y="158" font-size="13" fill="#1E293B">（回归）或多数类/类分布（分类）</text>
+<text x="956" y="183" font-size="13" fill="#1E293B">新样本沿路径落到叶子即为预测</text>
+<text x="956" y="208" font-size="13" fill="#1E293B">路径本身可读作一条业务规则</text><rect x="50" y="390" width="1180" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="417" font-size="13.5" font-weight="700" fill="#B45309">为什么树模型在表格数据上长期占优</text>
+<text x="66" y="453" font-size="13" fill="#1E293B">不需要特征缩放，天然处理混合类型（数值+类别）</text>
+<text x="66" y="478" font-size="13" fill="#1E293B">天然表达阈值型与交互型关系（「商圈店 且 陈列面积 &gt; 80㎡」），正是门店运营的真实逻辑形态</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：三种不纯度准则</span>
+      <span class="fig-q">核心问题：<b>一次分裂到底在优化什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="380" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">分类：基尼不纯度</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">Gini = 1 − Σ pₖ²</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">pₖ 为节点内第 k 类占比</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">越小越纯；计算无对数，最快</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">CART 默认准则</text><rect x="460" y="70" width="380" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">分类：信息增益</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">H = −Σ pₖ log₂ pₖ</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">IG = H(父) − Σ(|子|/|父|)·H(子</text>
+<text x="476" y="183" font-size="13" fill="#1E293B">)</text>
+<text x="476" y="208" font-size="13" fill="#1E293B">偏向取值多的特征（需惩罚）</text>
+<text x="476" y="233" font-size="13" fill="#1E293B">ID3/C4.5 使用，C4.5 用增益率</text><rect x="870" y="70" width="360" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="97" font-size="13.5" font-weight="700" fill="#15803D">回归：方差下降</text>
+<text x="886" y="133" font-size="13" fill="#1E293B">MSE = Σ(yᵢ − ȳ)² / n</text>
+<text x="886" y="158" font-size="13" fill="#1E293B">选使左右子集 MSE 加权和最小的切分</text>
+<text x="886" y="183" font-size="13" fill="#1E293B">叶值取均值 → 最小化平方误差</text>
+<text x="886" y="208" font-size="13" fill="#1E293B">对异常值敏感，可换 MAE 准则</text><rect x="50" y="400" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#0F766E">准则选择的实务差异</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">基尼与信息增益在多数门店数据集上结果接近，差异主要体现在特征取值数悬殊时</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">回归任务若存在极端销售额（旗舰店），MSE 准则会让分裂被少数大店主导，应改用 Huber 或先做截断</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一次分裂的完整扫描</span>
+      <span class="fig-q">核心问题：<b>算法在节点内部具体做了什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="220" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 枚举特征</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">逐个取列</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">含类别列</text><line x1="270" y1="205" x2="320" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="325" y="90" width="220" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="341" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">② 枚举切分点</text>
+<text x="341" y="153" font-size="13" fill="#1E293B">数值排序后取中点</text>
+<text x="341" y="178" font-size="13" fill="#1E293B">类别按增益排序</text><line x1="550" y1="205" x2="600" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="605" y="90" width="220" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="621" y="117" font-size="13.5" font-weight="700" fill="#B45309">③ 计算增益</text>
+<text x="621" y="153" font-size="13" fill="#1E293B">加权子集不纯度</text>
+<text x="621" y="178" font-size="13" fill="#1E293B">选最大下降</text><line x1="830" y1="205" x2="880" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="885" y="90" width="220" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="901" y="117" font-size="13.5" font-weight="700" fill="#15803D">④ 分裂并递归</text>
+<text x="901" y="153" font-size="13" fill="#1E293B">写回左右节点</text>
+<text x="901" y="178" font-size="13" fill="#1E293B">检查停止条件</text><rect x="45" y="360" width="1180" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="61" y="387" font-size="13.5" font-weight="700" fill="#B45309">复杂度与工程约束</text>
+<text x="61" y="423" font-size="13" fill="#1E293B">单节点扫描复杂度约为 O(d · n log n)，d 为特征数、n 为节点样本数（排序主导）</text>
+<text x="61" y="448" font-size="13" fill="#1E293B">深树等价于高方差模型：训练误差趋 0，验证误差先降后升</text>
+<text x="61" y="473" font-size="13" fill="#1E293B">工程上先限制 max_depth 与 min_samples_leaf，再用验证集做后剪枝（代价复杂度剪枝）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>如何把树读成开店规则</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">Gini(t) = 1 − Σₖ pₖ²</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">IG = H(t) − Σⱼ (nⱼ/n)·H(tⱼ)</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">回归叶值：ŷ = mean(y | x ∈ leaf)</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">代价复杂度剪枝：R_α(T) = R(T) + α|T|</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">α 越大 → 树越简 → 可解释性越强</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">业务落地要点</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">把前 3 层路径直接转成开店判断清单</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">例：商圈店 且 陈列面积&gt;80㎡ 且 竞品&lt;2 家</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">  → 转化率中位数 4.2%（可作为基准）</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">单棵树不稳定：换一份样本路径就变</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">→ 规则仅供沟通，预测请用集成模型</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">用单棵树做最终预测 → 方差过大，同一区域两家店可能得到相反结论</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">不限制深度 → 训练集 100% 准确，本质是把每家店记下来了，对新店毫无价值</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">把树的特征重要性当因果 → 只是分裂频次的粗略代理，且偏向高基数特征</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TabPFN 原理 v1 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>TabPFN 原理 v1 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：离线先验训练 + 在线上下文推理的两段式</span>
+      <span class="fig-q">核心问题：<b>训练发生在什么时候，推理付出什么成本</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="375" height="234" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 离线：先验训练（只做一次）</text>
+<text x="46" y="116" font-size="11" fill="#1E293B">从「表格任务的先验分布」采样</text>
+<text x="46" y="137" font-size="11" fill="#1E293B">合成数据集（数量以百万计）：</text>
+<text x="46" y="158" font-size="11" fill="#1E293B">  随机生成因果图（DAG）</text>
+<text x="46" y="179" font-size="11" fill="#1E293B">  随机选择生成机制（线性/树/MLP）</text>
+<text x="46" y="200" font-size="11" fill="#1E293B">  随机注入噪声、缺失、类别列</text>
+<text x="46" y="221" font-size="11" fill="#1E293B">每个合成任务当作「上下文 + 查询」</text>
+<text x="46" y="242" font-size="11" fill="#1E293B">用交叉熵训练一个 Transformer</text>
+<text x="46" y="263" font-size="11" fill="#1E293B">产出：通用权重，不针对任何真实表</text><line x1="410" y1="175" x2="455" y2="175" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="460" y="55" width="375" height="241" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="476" y="82" font-size="13.5" font-weight="700" fill="#0F766E">② 在线：上下文推理（每个任务）</text>
+<text x="476" y="118" font-size="13" fill="#1E293B">真实训练集 D 整体作为「上下文」输入</text>
+<text x="476" y="143" font-size="13" fill="#1E293B">待预测门店作为「查询行」输入</text>
+<text x="476" y="168" font-size="13" fill="#1E293B">一次前向传播即得预测</text>
+<text x="476" y="193" font-size="13" fill="#1E293B">不更新权重、不做梯度下降</text>
+<text x="476" y="218" font-size="13" fill="#1E293B">不做超参数搜索、不做交叉验证调参</text>
+<text x="476" y="243" font-size="13" fill="#1E293B">同一权重可服务任意新数据集</text>
+<text x="476" y="268" font-size="13" fill="#1E293B">因此单任务成本 ≈ 一次推理</text><line x1="840" y1="175" x2="885" y2="175" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="890" y="55" width="360" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="906" y="82" font-size="13.5" font-weight="700" fill="#15803D">③ 输出：概率与决策</text>
+<text x="906" y="118" font-size="13" fill="#1E293B">输出 p(y | x, D)：每个类别的概率</text>
+<text x="906" y="143" font-size="13" fill="#1E293B">取 argmax 或按业务阈值判正</text>
+<text x="906" y="168" font-size="13" fill="#1E293B">多特征顺序平均可降低方差</text>
+<text x="906" y="193" font-size="13" fill="#1E293B">单次推理通常在一秒以内</text>
+<text x="906" y="218" font-size="13" fill="#1E293B">概率可用于排序，也可用于阈值决策</text>
+<text x="906" y="243" font-size="13" fill="#1E293B">v1 面向分类，类别数 ≤ 10</text><rect x="30" y="330" width="600" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="357" font-size="13.5" font-weight="700" fill="#B45309">与常规监督学习的根本差别</text>
+<text x="46" y="393" font-size="13" fill="#1E293B">常规做法：每个数据集训练一次模型，再调一次超参</text>
+<text x="46" y="418" font-size="13" fill="#1E293B">TabPFN：在先验上训练一次，此后每个数据集零训练</text>
+<text x="46" y="443" font-size="13" fill="#1E293B">它学到的不是「某张表的规律」，而是</text>
+<text x="46" y="468" font-size="13" fill="#1E293B">「给定上下文如何推断规律」这一算法本身</text>
+<text x="46" y="493" font-size="13" fill="#1E293B">⇒ 本质是把「训练算法」变成了可迁移的先验</text>
+<text x="46" y="518" font-size="13" fill="#1E293B">⇒ 代价是把适用范围写进了先验假设里</text><rect x="650" y="330" width="600" height="225" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="357" font-size="13.5" font-weight="700" fill="#B91C1C">v1 的硬约束（超出即不可用）</text>
+<text x="666" y="392" font-size="12" fill="#1E293B">训练样本 n ≤ 1000</text>
+<text x="666" y="415" font-size="12" fill="#1E293B">特征数 p ≤ 100</text>
+<text x="666" y="438" font-size="12" fill="#1E293B">任务类型：分类，类别数 ≤ 10</text>
+<text x="666" y="461" font-size="12" fill="#1E293B">超出区间：先降维/抽样，或改用 GBDT 等</text>
+<text x="666" y="484" font-size="12" fill="#1E293B">区间内优势最明显：n 数十到数百、p 几十</text>
+<text x="666" y="507" font-size="12" fill="#1E293B">此时 GBDT 往往调不出稳定结果，</text>
+<text x="666" y="530" font-size="12" fill="#1E293B">而 TabPFN 无需调参即可给出可用概率</text><rect x="30" y="580" width="1220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="607" font-size="13.5" font-weight="700" fill="#15803D">在门店转化率预测中的定位</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">商圈店单商圈常只有 20-50 家 → 正落在 n ≤ 1000 的适用区间内</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">社区店同区位同业态可聚出上千行 → 逼近上限，需抽样或改用 GBDT</text>
+<text x="46" y="693" font-size="13" fill="#1E293B">因此本期结论是「小样本任务的零调参基线」，不是「替代 GBDT」</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：四个部件与它们的依赖</span>
+      <span class="fig-q">核心问题：<b>模型内部由什么组成，哪一环决定上限</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="65" width="600" height="158" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="92" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：先验生成器（决定上限）</text>
+<text x="46" y="127" font-size="12" fill="#1E293B">随机 DAG：决定特征之间的依赖方向与阶数</text>
+<text x="46" y="150" font-size="12" fill="#1E293B">机制库：线性、树集成、小型 MLP、离散规则</text>
+<text x="46" y="173" font-size="12" fill="#1E293B">噪声与缺失：注入测量误差、缺失率、异常值</text>
+<text x="46" y="196" font-size="12" fill="#1E293B">⇒ 先验越贴近真实表格的生成方式，迁移越好</text><rect x="650" y="65" width="600" height="158" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="92" font-size="13.5" font-weight="700" fill="#0F766E">模块二：单元格编码器</text>
+<text x="666" y="127" font-size="12" fill="#1E293B">每个（行, 列）的取值编码成一个向量</text>
+<text x="666" y="150" font-size="12" fill="#1E293B">数值列：分位数变换后线性嵌入（压缩量纲差异）</text>
+<text x="666" y="173" font-size="12" fill="#1E293B">类别列：OneHot 或低维嵌入；缺失用专用标记</text>
+<text x="666" y="196" font-size="12" fill="#1E293B">⇒ 编码方式固定，不随目标数据集重新设计</text><rect x="30" y="245" width="600" height="158" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="272" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：双向注意力主干</text>
+<text x="46" y="307" font-size="12" fill="#1E293B">同一列内跨样本：比较不同门店在同一特征上的位置</text>
+<text x="46" y="330" font-size="12" fill="#1E293B">同一行内跨特征：组合一家门店的多列信息</text>
+<text x="46" y="353" font-size="12" fill="#1E293B">查询行与上下文的每一行直接交互（无层级压缩）</text>
+<text x="46" y="376" font-size="12" fill="#1E293B">⇒ 这是 in-context learning 的实现载体</text><rect x="650" y="245" width="600" height="158" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="272" font-size="13.5" font-weight="700" fill="#B45309">模块四：输出头与校准</text>
+<text x="666" y="307" font-size="12" fill="#1E293B">取查询行位置的 logits → softmax → 类别概率</text>
+<text x="666" y="330" font-size="12" fill="#1E293B">温度缩放 T 用于校准（p = softmax(logits / T)</text>
+<text x="666" y="353" font-size="12" fill="#1E293B">校准目标：预测概率 ≈ 实际频率</text>
+<text x="666" y="376" font-size="12" fill="#1E293B">⇒ 概率若过度自信，阈值决策会系统性偏差</text><rect x="30" y="430" width="1220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="457" font-size="13.5" font-weight="700" fill="#15803D">三个必须理解的设计取舍</text>
+<text x="46" y="493" font-size="13" fill="#1E293B">不使用行位置编码：上下文里门店的排列顺序不影响结果（对行置换不变）</text>
+<text x="46" y="518" font-size="13" fill="#1E293B">使用特征位置编码：列的顺序与语义相关，同一列在不同数据集里需保持一致含义</text>
+<text x="46" y="543" font-size="13" fill="#1E293B">训练与推理走同一前向路径：没有独立的「训练阶段」，所以不存在「训崩了」这类故障模式</text><rect x="30" y="600" width="1220" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="627" font-size="13.5" font-weight="700" fill="#0F766E">模块之间的依赖关系</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">先验生成器决定模型见过什么样的表格 → 编码器决定信息如何进入 → 注意力决定如何比较 → 输出头决定概率刻度</text>
+<text x="46" y="688" font-size="13" fill="#1E293B">任一模块与目标数据的实际分布错配，误差会沿链路放大，且无法通过「再训一次」修复</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一次推理的五步与成本墙</span>
+      <span class="fig-q">核心问题：<b>工程上怎么跑，瓶颈在哪</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="25" y="90" width="215" height="150" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="117" font-size="13.5" font-weight="700" fill="#B91C1C">① 规模检查</text>
+<text x="41" y="150" font-size="10" fill="#1E293B">n ≤ 1000 ？</text>
+<text x="41" y="169" font-size="10" fill="#1E293B">p ≤ 100 ？</text>
+<text x="41" y="188" font-size="10" fill="#1E293B">类别数 ≤ 10 ？</text>
+<text x="41" y="207" font-size="10" fill="#1E293B">任一超出 → 抽样/降维</text>
+<text x="41" y="226" font-size="10" fill="#1E293B">或改用 GBDT</text><line x1="240" y1="165" x2="288" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="293" y="90" width="215" height="150" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="309" y="117" font-size="13.5" font-weight="700" fill="#0F766E">② 固定预处理</text>
+<text x="309" y="150" font-size="10" fill="#1E293B">数值列分位数变换</text>
+<text x="309" y="169" font-size="10" fill="#1E293B">类别列编码</text>
+<text x="309" y="188" font-size="10" fill="#1E293B">缺失打专用标记</text>
+<text x="309" y="207" font-size="10" fill="#1E293B">全部按固定规则，</text>
+<text x="309" y="226" font-size="10" fill="#1E293B">不针对本数据集调</text><line x1="508" y1="165" x2="556" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="561" y="90" width="215" height="150" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="577" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 组装上下文</text>
+<text x="577" y="151" font-size="11" fill="#1E293B">D：n 行训练数据</text>
+<text x="577" y="172" font-size="11" fill="#1E293B">x：待预测的查询行</text>
+<text x="577" y="193" font-size="11" fill="#1E293B">拼成 (n+1)×p 矩阵</text>
+<text x="577" y="214" font-size="11" fill="#1E293B">行序不影响结果</text><line x1="776" y1="165" x2="824" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="829" y="90" width="215" height="150" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="845" y="117" font-size="13.5" font-weight="700" fill="#B45309">④ 一次前向</text>
+<text x="845" y="151" font-size="11" fill="#1E293B">单元格嵌入</text>
+<text x="845" y="172" font-size="11" fill="#1E293B">双向注意力 L 层</text>
+<text x="845" y="193" font-size="11" fill="#1E293B">取查询位置 logits</text>
+<text x="845" y="214" font-size="11" fill="#1E293B">无梯度更新</text><line x1="1044" y1="165" x2="1092" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1097" y="90" width="170" height="135" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1113" y="117" font-size="13.5" font-weight="700" fill="#15803D">⑤ 概率输出</text>
+<text x="1113" y="152" font-size="12" fill="#1E293B">softmax 出概率</text>
+<text x="1113" y="175" font-size="12" fill="#1E293B">温度校准</text>
+<text x="1113" y="198" font-size="12" fill="#1E293B">给 p̂ 与阈值</text><rect x="25" y="300" width="1220" height="116" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">第 ② 步是唯一需要人工判断的环节</text>
+<text x="41" y="363" font-size="13" fill="#1E293B">预处理必须与先验训练时的编码方式一致：数值列走同一分位数变换，类别列走同一编码规则</text>
+<text x="41" y="388" font-size="13" fill="#1E293B">若自定义编码（例如把商圈 ID 做成目标编码），等于把训练集统计量塞进特征，既破坏「零训练」的假设，也引入泄漏，概率会失真</text><rect x="25" y="480" width="1220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="41" y="507" font-size="13.5" font-weight="700" fill="#B45309">算力账：为什么 n 与 p 有硬上限</text>
+<text x="41" y="543" font-size="13" fill="#1E293B">输入序列长度 = (n+1) × p 个单元格；n=1000、p=100 时为约 10 万 token</text>
+<text x="41" y="568" font-size="13" fill="#1E293B">注意力成本随序列长度近似平方增长 → 显存与延迟同时恶化</text>
+<text x="41" y="593" font-size="13" fill="#1E293B">这就是上限的来源：不是精度不够，而是成本墙；越过它只能抽样、降维或换模型</text><rect x="25" y="655" width="1220" height="80" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="41" y="682" font-size="13.5" font-weight="700" fill="#15803D">成本对照（量级）</text>
+<text x="41" y="715" font-size="10" fill="#1E293B">GBDT：每个任务需训练 + 调参，小时级；TabPFN：每个任务一次推理，秒级</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>训练目标与不确定性如何对应到决策风险</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="65" width="600" height="291" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="92" font-size="13.5" font-weight="700" fill="#B45309">训练目标：在先验分布上最小化风险</text>
+<text x="46" y="128" font-size="13" fill="#1E293B">先验：D ~ p(D)，由 DAG 与机制采样得到</text>
+<text x="46" y="153" font-size="13" fill="#1E293B">目标函数：</text>
+<text x="46" y="178" font-size="13" fill="#1E293B">θ* = argmin_D E [ −Σ_i log q_θ(</text>
+<text x="46" y="203" font-size="13" fill="#1E293B">        y_i | x_i, D_−i ) ]</text>
+<text x="46" y="228" font-size="13" fill="#1E293B">含义：把每个合成数据集切成「上下文 + 留出点」，</text>
+<text x="46" y="253" font-size="13" fill="#1E293B">要求模型仅凭上下文就预测留出点</text>
+<text x="46" y="278" font-size="13" fill="#1E293B">⇒ 学到的 q_θ 近似贝叶斯后验预测 p(y | x, D)</text>
+<text x="46" y="303" font-size="13" fill="#1E293B">⇒ 不做梯度更新也能「适应」新任务</text>
+<text x="46" y="328" font-size="13" fill="#1E293B">关键前提：目标数据必须落在先验覆盖的范围内</text><rect x="650" y="65" width="600" height="266" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="92" font-size="13.5" font-weight="700" fill="#1D4ED8">推理与不确定性</text>
+<text x="666" y="128" font-size="13" fill="#1E293B">输出：p̂ = softmax(logits / T)</text>
+<text x="666" y="153" font-size="13" fill="#1E293B">T 为温度，用于校准而非改变排序</text>
+<text x="666" y="178" font-size="13" fill="#1E293B">不确定性来源有两个：</text>
+<text x="666" y="203" font-size="13" fill="#1E293B">  ① 上下文有限（n 小 → 后验宽）</text>
+<text x="666" y="228" font-size="13" fill="#1E293B">  ② 先验错配（目标分布不在 p(D) 覆盖内）</text>
+<text x="666" y="253" font-size="13" fill="#1E293B">后者更危险：模型会「自信地错」</text>
+<text x="666" y="278" font-size="13" fill="#1E293B">诊断手段：留出集上的校准偏差、</text>
+<text x="666" y="303" font-size="13" fill="#1E293B">OOD 检测、与 GBDT 的分歧率</text><rect x="30" y="410" width="1220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="437" font-size="13.5" font-weight="700" fill="#15803D">门店场景的数值对照</text>
+<text x="46" y="473" font-size="13" fill="#1E293B">背景：某商圈店，n = 60、p = 42，目标为到店→成交转化率（二分类）</text>
+<text x="46" y="498" font-size="13" fill="#1E293B">TabPFN 一次前向给出 p̂ 与概率刻度；同一任务下 GBDT 需训练 + 调参，小时级，且 n = 60 时调参结果不稳定</text>
+<text x="46" y="523" font-size="13" fill="#1E293B">但若该商圈的业态结构与先验覆盖差异大（例如新出现的复合业态），概率会过度自信 → 必须先看校准曲线</text><rect x="30" y="590" width="1220" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="617" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="46" y="653" font-size="13" fill="#1E293B">把 n = 5000 的数据硬抽样到 1000 喂入，然后用结论代表全量 → 抽样偏差被忽略</text>
+<text x="46" y="678" font-size="13" fill="#1E293B">用 TabPFN 的预测直接替代改造前后对比或实验 → 相关被读成因果</text>
+<text x="46" y="703" font-size="13" fill="#1E293B">不做校准就按概率阈值做选址决策 → 阈值在概率刻度失真时完全失效</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

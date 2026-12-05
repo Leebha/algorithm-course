@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>邻域传播 Neighborhood Propagation · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>邻域传播 Neighborhood Propagation · C4 分层技术图解</h1>
+    <p>主题：图算法与图神经网络（GNN）的共同底层机制——节点状态沿边迭代扩散。定位为概念/机制型讲解：统一范式（消息传递 Message Passing）、AGG/UPDATE 抽象、经典算法实例对照。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：邻域传播在图算法谱系中的定位</span>
+      <span class="fig-q">核心问题：<b>邻域传播是什么、连接了哪些算法</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="s1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">定义：邻域传播 = 节点信息沿图的边向邻居迭代扩散/聚合的过程，是标签传播、PageRank、GNN 的共同底座</text>
+
+      <!-- 中央范式 -->
+      <rect x="400" y="60" width="480" height="180" rx="12" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="424" y="94" font-size="15" font-weight="700" fill="#1D4ED8">邻域传播统一范式</text>
+      <text x="424" y="128" font-size="13" fill="#1E3A8A">聚合：m_v = AGG( {h_u : u∈N(v)} )</text>
+      <text x="424" y="160" font-size="13" fill="#1E3A8A">更新：h_v' = UPDATE( h_v, m_v )</text>
+      <text x="424" y="192" font-size="12" fill="#64748B">迭代 T 轮 → 感受野扩至 T 跳</text>
+      <text x="424" y="220" font-size="12" fill="#64748B">不同算法 = AGG/UPDATE 的不同实例</text>
+
+      <!-- 上游经典算法 -->
+      <rect x="40" y="270" width="380" height="170" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="300" font-size="14" font-weight="700" fill="#334155">经典图算法（无学习参数）</text>
+      <g font-size="12.5" fill="#475569">
+        <text x="58" y="332">· 标签传播 LPA：众数投票</text>
+        <text x="58" y="362">· PageRank：按出度归一加权求和</text>
+        <text x="58" y="392">· 谱聚类：邻接结构 → 拉普拉斯传播</text>
+        <text x="58" y="422">· 随机游走（DeepWalk/Node2Vec）：采样视角</text>
+      </g>
+
+      <!-- 下游 GNN -->
+      <rect x="860" y="270" width="380" height="170" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="878" y="300" font-size="14" font-weight="700" fill="#15803D">GNN（可学习参数）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="878" y="332">· GCN：Â 加权平均 + 线性变换 W</text>
+        <text x="878" y="362">· GAT：注意力加权 α_ij</text>
+        <text x="878" y="392">· GraphSAGE：采样邻居 + 聚合器</text>
+        <text x="878" y="422">· 1 层 GNN = 1 轮邻域传播</text>
+      </g>
+
+      <!-- 箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M440,250 L560,240" marker-end="url(#s1)"/>
+        <path d="M840,250 L720,240" marker-end="url(#s1)"/>
+      </g>
+      <text x="580" y="252" font-size="11.5" fill="#64748B" text-anchor="middle">抽象统一</text>
+
+      <!-- 数据流 -->
+      <rect x="40" y="470" width="1200" height="180" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="502" font-size="14.5" font-weight="700" fill="#0F766E">端到端数据流</text>
+      <line x1="58" y1="512" x2="1222" y2="512" stroke="#99F6E4"/>
+      <g font-size="13" fill="#134E4A">
+        <text x="70" y="548">图 G(V,E) + 初始状态 h⁽⁰⁾（特征/标签/分数）</text>
+        <text x="70" y="584">→ 第 1 轮：每个节点聚合 1 跳邻居 → 更新自身状态（感受野 1 跳）</text>
+        <text x="70" y="620">→ 第 T 轮：状态蕴含 T 跳邻域信息 → 输出节点表示/标签分布/排序分</text>
+        <text x="70" y="656" fill="#64748B">收敛判据：状态不再变化（不动点）或达到固定轮数 T（GNN 常见 2-4 层）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>邻域传播是抽象机制而非单一算法：经典方法（LPA/PageRank）用固定规则实现它，GNN 用可学习参数实现它。1 层 GNN 等价 1 轮传播，T 轮传播感受野即 T 跳。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：AGG/UPDATE 抽象与算法实例对照</span>
+      <span class="fig-q">核心问题：<b>AGG 与 UPDATE 各有哪些实现方式</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 抽象 -->
+      <rect x="40" y="50" width="560" height="270" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="58" y="82" font-size="14" font-weight="700" fill="#1D4ED8">两个抽象函数（消息传递范式）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="58" y="116">AGG 聚合：收集邻居消息并合并</text>
+        <text x="58" y="150">UPDATE 更新：融合自身与聚合结果</text>
+        <text x="58" y="184">h_v⁽ᵗ⁾ = UPDATE( h_v⁽ᵗ⁻¹⁾, AGG({h_u⁽ᵗ⁻¹⁾}) )</text>
+      </g>
+      <g font-size="12" fill="#64748B">
+        <text x="58" y="222">AGG 选项：求和 Σ / 平均 / 加权 / 注意力 / 众数投票</text>
+        <text x="58" y="252">UPDATE 选项：恒等 / σ(·W+b) / 归一化+非线性</text>
+      </g>
+
+      <!-- 实例对照 -->
+      <rect x="640" y="50" width="600" height="270" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="658" y="82" font-size="14" font-weight="700" fill="#B45309">算法实例对照（同一传播骨架）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="658" y="116">标签传播 LPA：h_v = argmax_c Σ_{u∈N(v)} 1{h_u=c}</text>
+        <text x="658" y="148">PageRank：PR_v = (1-β)/n + β·Σ_{u→v} PR_u/d_out(u)</text>
+        <text x="658" y="180">GCN：H⁽ᵗ⁾ = σ( Â H⁽ᵗ⁻¹⁾ W )</text>
+        <text x="658" y="212">GAT：h_v⁽ᵗ⁾ = σ( Σ_u α_vu W h_u⁽ᵗ⁻¹⁾ )</text>
+        <text x="658" y="244">GraphSAGE：h_v = σ(W·[h_v ‖ AGG({h_u})])</text>
+        <text x="658" y="282" fill="#64748B">随机游走 = 传播的"采样近似"（见第 12-13 期）</text>
+      </g>
+
+      <!-- 感受野 -->
+      <rect x="40" y="350" width="1200" height="180" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="382" font-size="14" font-weight="700" fill="#0F766E">感受野扩张（迭代轮数 = 跳数）</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="416">· 第 1 轮：节点只看 1 跳邻居；第 2 轮：含邻居的邻居（2 跳）……</text>
+        <text x="58" y="446">· 传播 1 轮的计算成本 = 遍历 1 次边集：O(|E|·d)，T 轮 = O(T·|E|·d)</text>
+        <text x="58" y="476">· 门店场景：1 轮=同商圈直接邻居，2 轮=商圈外圈；轮数即"上下文半径"</text>
+        <text x="58" y="506" fill="#64748B">· 深层问题：轮数过多 → 各节点状态趋同（过平滑），信息"拥挤"在局部</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>AGG 选型决定传播性质：求和/平均=结构加权，注意力=特征驱动加权，投票=离散标签扩散。UPDATE 引入非线性与可学习变换，是经典算法升级为 GNN 的关键。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数值演算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：路径图 P₃ 上的一轮传播演算</span>
+      <span class="fig-q">核心问题：<b>同一张图上不同 AGG 的结果对比</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：3 节点路径图 1—2—3（延续第 15/16 期同图）。初始 h₁=[1,0]、h₂=[0,1]、h₃=[1,1]，演示用示意数据。演算节点 2 的一轮聚合。</text>
+
+      <!-- 图 -->
+      <g>
+        <circle cx="130" cy="120" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="130" y="126" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">1</text>
+        <circle cx="250" cy="120" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="250" y="126" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">2</text>
+        <circle cx="370" cy="120" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="370" y="126" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">3</text>
+        <line x1="156" y1="120" x2="224" y2="120" stroke="#94A3B8" stroke-width="2.5"/>
+        <line x1="276" y1="120" x2="344" y2="120" stroke="#94A3B8" stroke-width="2.5"/>
+        <text x="60" y="60" font-size="12" fill="#64748B">邻居集 N(2) = {1, 3}</text>
+        <text x="470" y="110" font-size="13" fill="#1E3A8A">初始状态：h₁=[1,0]  h₂=[0,1]  h₃=[1,1]</text>
+        <text x="470" y="140" font-size="13" fill="#64748B">消息：邻居 1 发 [1,0]；邻居 3 发 [1,1]</text>
+      </g>
+
+      <!-- 四种 AGG -->
+      <rect x="40" y="170" width="1200" height="330" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="200" font-size="14" font-weight="700" fill="#334155">四种聚合规则 → 四种新状态 h₂'（对比第 15/16 期数值，保持系列一致）</text>
+
+      <g font-size="12.5">
+        <rect x="58" y="216" width="270" height="130" rx="8" fill="#fff" stroke="#CBD5E1"/>
+        <text x="72" y="244" font-weight="700" fill="#475569">① SUM 求和</text>
+        <text x="72" y="272" fill="#475569">h₂' = h₁ + h₃ = [2, 1]</text>
+        <text x="72" y="300" fill="#64748B">信息总量放大，度大的节点占优</text>
+        <text x="72" y="326" fill="#64748B">（GraphSAGE 求和聚合器思路）</text>
+
+        <rect x="344" y="216" width="270" height="130" rx="8" fill="#fff" stroke="#CBD5E1"/>
+        <text x="358" y="244" font-weight="700" fill="#475569">② MEAN 平均</text>
+        <text x="358" y="272" fill="#475569">h₂' = (h₁+h₃)/2 = [1, 0.5]</text>
+        <text x="358" y="300" fill="#64748B">尺度稳定，对度数不敏感</text>
+        <text x="358" y="326" fill="#64748B">（GCN 思想的简化版）</text>
+
+        <rect x="630" y="216" width="270" height="130" rx="8" fill="#fff" stroke="#CBD5E1"/>
+        <text x="644" y="244" font-weight="700" fill="#475569">③ 度归一加权（GCN 式）</text>
+        <text x="644" y="272" fill="#475569">h₂' = 0.408·h₁ + 0.408·h₃</text>
+        <text x="644" y="300" fill="#475569">= [0.82, 0.41]</text>
+        <text x="644" y="326" fill="#64748B">权重由度数预先确定（第 15 期）</text>
+
+        <rect x="916" y="216" width="270" height="130" rx="8" fill="#fff" stroke="#CBD5E1"/>
+        <text x="930" y="244" font-weight="700" fill="#475569">④ 注意力加权（GAT 式）</text>
+        <text x="930" y="272" fill="#475569">h₂' = 0.27·h₁ + 0.73·h₃</text>
+        <text x="930" y="300" fill="#475569">= [1.00, 0.73]</text>
+        <text x="930" y="326" fill="#64748B">权重由特征动态决定（第 16 期）</text>
+      </g>
+
+      <!-- 第二轮 -->
+      <rect x="40" y="520" width="1200" height="140" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="552" font-size="14" font-weight="700" fill="#0F766E">第二轮传播：感受野扩张</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="586">· 节点 1 的新状态将吸收节点 2 的新状态；节点 3 同理 → 节点 2 第二轮间接"看见"全图</text>
+        <text x="58" y="616">· 在 P₃ 上：2 轮传播后每个节点的感受野 = 全图 3 个节点（直径 2）</text>
+        <text x="58" y="646" fill="#64748B">· 要点：传播轮数 ≥ 图直径后，感受野饱和，继续迭代主要带来"状态趋同"（过平滑）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>同一拓扑、同一初始特征，AGG 不同则传播结果不同：SUM 放大总量、MEAN 稳定尺度、GCN 度归一、GAT 特征加权。第 15/16/17 三期数值完全贯通（0.408 / 0.27·0.73）。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：收敛性、复杂度与工程注意点</span>
+      <span class="fig-q">核心问题：<b>传播何时停、成本多大、有什么坑</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 数学机制 -->
+      <rect x="40" y="50" width="720" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="82" font-size="14" font-weight="700" fill="#0F766E">数学机制</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="118">· 传播迭代：h⁽ᵗ⁾ = F(h⁽ᵗ⁻¹⁾; G)，F 由 AGG/UPDATE 定义</text>
+        <text x="58" y="150">· 不动点（收敛）：h* = F(h*; G)——PageRank、LPA 收敛于此</text>
+        <text x="58" y="182">· GNN 视角：固定 T 轮前向，F 带可学习参数，反向传播更新参数</text>
+        <text x="58" y="214">· 感受野：R(v) 随 t 线性扩张；t ≥ 图直径时覆盖全图</text>
+        <text x="58" y="246">· 信息瓶颈：聚合压缩（求和/平均）导致多邻居信息混叠</text>
+        <text x="58" y="280" fill="#64748B">LPA 起源：Zhu & Ghahramani, ICML 2002；PageRank：Page et al. 1999</text>
+      </g>
+
+      <!-- 复杂度 -->
+      <rect x="800" y="50" width="440" height="300" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="818" y="82" font-size="14" font-weight="700" fill="#334155">工程与复杂度</text>
+      <g font-size="12.5" fill="#475569">
+        <text x="818" y="116">· 每轮：O(|E|·d)（遍历边 + 特征乘加）</text>
+        <text x="818" y="146">· T 轮：O(T·|E|·d)，线性于边数</text>
+        <text x="818" y="176">· 存储：节点状态 O(|V|·d)，逐轮覆盖</text>
+        <text x="818" y="206">· 可并行：各节点聚合互相独立（GPU 友好）</text>
+        <text x="818" y="236">· 大规模图：GraphSAGE/Cluster-GCN 采样邻居降成本</text>
+        <text x="818" y="266">· 实现：稀疏矩阵乘法（GCN）或边级算子（GAT）</text>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="40" y="380" width="1200" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="58" y="412" font-size="14" font-weight="700" fill="#B91C1C">局限与工程注意点</text>
+      <line x1="58" y1="422" x2="1222" y2="422" stroke="#FECACA"/>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="70" y="452">· 过平滑：轮数过多 → 所有节点状态趋同，区分度消失（GNN 层数典型 ≤ 4）</text>
+        <text x="70" y="482">· 感受野重叠：中心节点与邻居感受野高度重合，"信息拥挤"（crowding）</text>
+        <text x="70" y="512">· 孤立点/稀疏区：无邻居则信息不流动，退化为自身初始状态</text>
+        <text x="70" y="542">· 收敛风险：某些 AGG（如带自环更新）可能振荡或不收敛，需阻尼系数（PageRank β）</text>
+        <text x="70" y="572">· 方向性：有向图传播有方向，需明确入邻居/出邻居语义</text>
+        <text x="70" y="608" fill="#64748B">经验法则：传播轮数 = 业务"上下文半径"——门店场景 2 轮约等于商圈内圈+外圈</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>传播 = 逐轮 AGG+UPDATE 迭代：经典算法收敛到不动点，GNN 固定层数并学习参数。成本线性于边数、可并行；主要风险是过平滑、感受野拥挤与稀疏区信息不流动。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>邻域传播（消息传递）是图算法与 GNN 的统一抽象：AGG 决定"怎么合并邻居"，UPDATE 决定"怎么更新自己"。第 15-17 期构成完整链条：GCN（度归一传播）→ GAT（注意力传播）→ 邻域传播（统一范式）。下一期：链路预测 Link Prediction。
+  </div>
+
+</div>
+</body>
+</html>

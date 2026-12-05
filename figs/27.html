@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>梯度下降 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>梯度下降 · C4 分层技术图解</h1>
+    <p>主题：阶段 4（深度学习与高级主题）第 1 期。梯度下降是几乎所有机器学习模型的通用优化引擎——从任意参数初值出发，沿损失函数"最陡上坡的反方向"一步步走，直到损失降到最低。本阶段配套门店转化率预测场景：拟合不同区位（社区/写字楼/商圈）、不同业态（标准/快取/精品）门店的客流成交转化率。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：在损失曲面上下山</span>
+      <span class="fig-q">核心问题：<b>梯度下降到底在做什么运动</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">把"找最优参数"想成蒙眼下山：每一步用脚探一下哪里最陡，朝反方向迈一步，重复直到谷底。</text>
+
+      <!-- 损失曲面 -->
+      <rect x="40" y="60" width="760" height="420" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+      <!-- 等高线 -->
+      <ellipse cx="420" cy="280" rx="300" ry="150" fill="none" stroke="#93C5FD" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <ellipse cx="420" cy="280" rx="220" ry="110" fill="none" stroke="#93C5FD" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <ellipse cx="420" cy="280" rx="140" ry="70" fill="none" stroke="#93C5FD" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <ellipse cx="420" cy="280" rx="70" ry="35" fill="none" stroke="#1D4ED8" stroke-width="2"/>
+      <!-- 谷底 -->
+      <circle cx="420" cy="280" r="8" fill="#15803D"/>
+      <text x="435" y="275" font-size="13" font-weight="700" fill="#15803D">谷底 = 最优参数 w*</text>
+      <text x="435" y="295" font-size="11.5" fill="#64748B">损失最低、预测最准</text>
+      <!-- 起点 -->
+      <circle cx="200" cy="160" r="8" fill="#B45309"/>
+      <text x="150" y="145" font-size="13" font-weight="700" fill="#B45309">起点：随机初值</text>
+      <text x="150" y="185" font-size="11.5" fill="#64748B">参数随便猜，损失很大</text>
+      <!-- 下山路径 -->
+      <path d="M200,160 L260,200 L310,230 L350,255 L380,270 L400,276 L420,280" fill="none" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <text x="250" y="180" font-size="11.5" fill="#0F766E">每步朝梯度反方向</text>
+      <!-- 梯度箭头（垂直等高线） -->
+      <line x1="260" y1="200" x2="230" y2="175" stroke="#B91C1C" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="180" y="210" font-size="11.5" fill="#B91C1C">梯度∂L/∂w（指向上坡）</text>
+      <line x1="260" y1="200" x2="290" y2="225" stroke="#15803D" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="295" y="245" font-size="11.5" fill="#15803D">更新方向（朝坡下）</text>
+
+      <text x="60" y="450" font-size="12" fill="#64748B">横轴：参数 w₁　纵轴：参数 w₂　椭圆：损失 L 的等高线（越往里损失越小）</text>
+
+      <!-- 右侧三步 -->
+      <rect x="830" y="60" width="410" height="420" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="850" y="92" font-size="14" font-weight="700" fill="#1D4ED8">每一步做三件事</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="850" y="130" font-weight="700" fill="#B45309">① 前向：</text>
+        <text x="865" y="158">用当前参数预测，算损失 L</text>
+        <text x="865" y="186" fill="#64748B">（预测转化率 vs 真实转化率差多少）</text>
+        <text x="850" y="226" font-weight="700" fill="#B45309">② 反向：</text>
+        <text x="865" y="254">求梯度 ∂L/∂w——每个参数往哪调能降损</text>
+        <text x="865" y="282" fill="#64748B">（微积分链式法则）</text>
+        <text x="850" y="322" font-weight="700" fill="#B45309">③ 更新：</text>
+        <text x="865" y="350" font-family="Cambria,serif">w ← w − η · ∂L/∂w</text>
+        <text x="865" y="378" fill="#64748B">η = 学习率（步长）</text>
+        <text x="850" y="418" fill="#15803D" font-weight="700">重复 ①②③，直到损失不再下降</text>
+      </g>
+
+      <rect x="40" y="510" width="1200" height="90" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="545" font-size="14" font-weight="700" fill="#B45309">本质</text>
+      <text x="60" y="578" font-size="13" fill="#92400E">梯度是"上坡方向"，负梯度就是"下坡方向"。每步沿负梯度迈一小步（步长 η），损失逐轮下降，最终停在谷底——这就是梯度下降。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>参数空间里画损失等高线，从随机初值出发，每步沿负梯度走，收敛到谷底最优参数。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：前向算损 → 反向求导 → 参数更新</span>
+      <span class="fig-q">核心问题：<b>一个训练步内部数据怎么流</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 前向 -->
+      <rect x="40" y="70" width="360" height="240" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="102" font-size="14" font-weight="700" fill="#B45309">① 前向传播（算损失）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="138">输入：门店特征 x</text>
+        <text x="75" y="166">（区位/业态/客流/面积…）</text>
+        <text x="60" y="200">→ 模型 f(x; w) 预测转化率</text>
+        <text x="60" y="232">→ 与真实 y 比较</text>
+        <text x="60" y="264" fill="#B45309" font-weight="700">→ 输出损失 L(w)</text>
+        <text x="60" y="292" fill="#64748B">如均方误差 / 交叉熵</text>
+      </g>
+
+      <!-- 反向 -->
+      <rect x="460" y="70" width="360" height="240" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="480" y="102" font-size="14" font-weight="700" fill="#B91C1C">② 反向传播（求梯度）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="480" y="138">从损失 L 出发</text>
+        <text x="480" y="170">→ 用链式法则逐层求导</text>
+        <text x="495" y="198" font-family="Cambria,serif">∂L/∂w₁, ∂L/∂w₂, …</text>
+        <text x="480" y="232">→ 每个参数该往哪个方向调</text>
+        <text x="480" y="264" fill="#64748B">梯度指向上坡（增大它损失变大）</text>
+        <text x="480" y="292" fill="#B91C1C">→ 所以要朝负方向走</text>
+      </g>
+
+      <!-- 更新 -->
+      <rect x="880" y="70" width="360" height="240" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="900" y="102" font-size="14" font-weight="700" fill="#15803D">③ 参数更新</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="900" y="140" font-family="Cambria,serif">w_new = w_old − η·∂L/∂w</text>
+        <text x="900" y="176" fill="#64748B">朝负梯度方向迈一步 η</text>
+        <text x="900" y="210">→ 损失本轮下降一点</text>
+        <text x="900" y="242">→ 用新 w 回到 ① 前向</text>
+        <text x="900" y="280" fill="#15803D" font-weight="700">循环几十~几千轮</text>
+      </g>
+
+      <line x1="400" y1="190" x2="460" y2="190" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr2)"/>
+      <line x1="820" y1="190" x2="880" y2="190" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr2)"/>
+
+      <!-- 循环回路 -->
+      <path d="M1060,310 Q1060,360 640,360 Q220,360 220,310" fill="none" stroke="#0F766E" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arr2)"/>
+      <text x="640" y="352" text-anchor="middle" font-size="12" fill="#0F766E">新一轮迭代</text>
+
+      <!-- 停止条件 -->
+      <rect x="40" y="390" width="1200" height="200" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="422" font-size="14" font-weight="700" fill="#1D4ED8">什么时候停</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="458">· 损失在训练集上不再明显下降（收敛）</text>
+        <text x="60" y="490">· 验证集损失开始反弹 → 过拟合，提前停（early stopping）</text>
+        <text x="60" y="522">· 达到预设迭代轮数 / 时间预算</text>
+        <text x="60" y="558" fill="#15803D" font-weight="700">门店场景：用不同位置不同类型门店数据训练，收敛后模型能从"区位+业态+客流"预测新门店转化率</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>一个训练步 = 前向算损失、反向求梯度、负梯度更新参数，三步循环直到收敛。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：学习率 η 与三种批量方式</span>
+      <span class="fig-q">核心问题：<b>步长多大合适、每次用多少数据</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">学习率 η 是梯度下降唯一最重要的超参数：太大发散，太小慢。</text>
+
+      <!-- 三种学习率 -->
+      <rect x="40" y="60" width="380" height="300" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#B91C1C">η 太大：震荡 / 发散</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="128">· 一步跨过谷底</text>
+        <text x="60" y="156">· 在山谷两边来回弹</text>
+        <text x="60" y="184">· 甚至越走越高、损失爆炸</text>
+        <text x="60" y="220" fill="#64748B">类比：下台阶一步跨三阶，</text>
+        <text x="60" y="248" fill="#64748B">直接从这头跳到那头，停不住</text>
+        <text x="60" y="290" fill="#B91C1C" font-weight="700">→ 损失不降反升，模型发散</text>
+      </g>
+
+      <rect x="450" y="60" width="380" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="470" y="92" font-size="14" font-weight="700" fill="#B45309">η 太小：收敛极慢</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="470" y="128">· 每步挪一毫米</text>
+        <text x="470" y="156">· 几千轮还没到谷底</text>
+        <text x="470" y="184">· 训练成本高、赶不上业务节奏</text>
+        <text x="470" y="220" fill="#64748B">类比：蚂蚁搬山，</text>
+        <text x="470" y="248" fill="#64748B">方向对但要走到天荒地老</text>
+        <text x="470" y="290" fill="#B45309" font-weight="700">→ 收敛但慢，算力浪费</text>
+      </g>
+
+      <rect x="860" y="60" width="380" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="880" y="92" font-size="14" font-weight="700" fill="#15803D">η 合适：稳到谷底</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="880" y="128">· 每步迈到损失下降最快处</text>
+        <text x="880" y="156">· 平滑收敛、不震荡</text>
+        <text x="880" y="184">· 几十~几百轮到位</text>
+        <text x="880" y="220" fill="#64748B">类比：正常人下楼梯，</text>
+        <text x="880" y="248" fill="#64748B">一步一阶，稳稳到楼下</text>
+        <text x="880" y="290" fill="#15803D" font-weight="700">→ 实际常用 0.01~0.1，配合衰减</text>
+      </g>
+
+      <!-- 三种批量 -->
+      <rect x="40" y="390" width="1200" height="220" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="422" font-size="14" font-weight="700" fill="#0F766E">三种批量方式（每次更新用多少条门店数据）</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="458" font-weight="700">BGD 批量梯度下降：</text>
+        <text x="280" y="458">每次用全部门店数据算梯度——准但慢，数据量大时算不动</text>
+        <text x="60" y="490" font-weight="700">SGD 随机梯度下降：</text>
+        <text x="280" y="490">每次只看一条门店——快但方向抖、噪声大</text>
+        <text x="60" y="522" font-weight="700" fill="#15803D">Mini-batch 小批量：</text>
+        <text x="280" y="522" fill="#15803D">每次取一小批（如 32/64/128 家门店）——兼顾稳和快，深度学习默认</text>
+        <text x="60" y="560" fill="#64748B">→ 实际工程：Mini-batch + 学习率衰减 + Momentum/Adam，几乎是所有深度模型的标配</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>η 是最关键超参；批量方式选 Mini-batch。这两点决定模型能不能训得动、训得准。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：优化器谱系与门店落地</span>
+      <span class="fig-q">核心问题：<b>基础梯度下降之外有哪些改进、怎么用</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 优化器谱系 -->
+      <rect x="40" y="50" width="1200" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#1D4ED8">优化器谱系（都是"梯度下降"的改进）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="118" font-weight="700">Vanilla SGD：</text>
+        <text x="220" y="118">w ← w − η·g；最简单，但峡谷地形会震荡、易卡局部极小</text>
+        <text x="60" y="150" font-weight="700">Momentum 动量：</text>
+        <text x="220" y="150">累积历史梯度方向，像下坡带惯性——冲过局部极小、减少震荡</text>
+        <text x="60" y="182" font-weight="700">RMSprop / AdaGrad：</text>
+        <text x="220" y="182">给不同参数自适应不同学习率——稀疏特征和稠密特征区别对待</text>
+        <text x="60" y="214" font-weight="700" fill="#15803D">Adam：</text>
+        <text x="220" y="214" fill="#15803D">Momentum + RMSprop 合体，自适应学习率，深度学习默认优化器</text>
+        <text x="60" y="250" fill="#64748B">→ 数学内核都是"沿负梯度更新"，差别只在"步长怎么算、要不要带惯性"</text>
+        <text x="60" y="282" fill="#64748B">→ 数据场景：表格门店数据用 GBDT 即可；深度模型（图神经网络/Embedding）才用 Adam</text>
+      </g>
+
+      <!-- 门店落地 -->
+      <rect x="40" y="360" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="392" font-size="14" font-weight="700" fill="#15803D">门店转化率预测落地</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="428">① 特征：区位（社区/写字楼/商圈）、业态（标准/快取/精品）、</text>
+        <text x="75" y="456">客流、周边竞争、面积、陈列、运营活动</text>
+        <text x="60" y="492">② 目标：预测到店客流的成交转化率</text>
+        <text x="60" y="524">③ 损失：预测转化率与真实转化率的误差</text>
+        <text x="60" y="556">④ 优化：Mini-batch + Adam，参数从随机初值收敛</text>
+        <text x="60" y="588">⑤ 输出：新店/新选址的转化率预测，辅助开店决策</text>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="660" y="360" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="680" y="392" font-size="14" font-weight="700" fill="#B91C1C">局限与红线</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="680" y="428">· 只能保证收敛到局部极小，不保证全局最优</text>
+        <text x="680" y="458">· 对学习率、批量大小等超参敏感，需调参</text>
+        <text x="680" y="488">· 损失函数若有悬崖/病态曲面，容易震荡</text>
+        <text x="680" y="518">· 特征未归一化时，不同参数尺度差异大，收敛慢</text>
+        <text x="680" y="548">· 表格小数据上，GBDT 往往比梯度下降深度模型更省心</text>
+        <text x="680" y="588" fill="#15803D" font-weight="700">→ 梯度下降是"引擎"不是"模型"，配什么损失/网络才决定能力</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>SGD/Momentum/Adam 都是梯度下降的改进，内核都是负梯度更新；表格门店小数据用 GBDT，深度模型（图/Embedding）才用 Adam。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 4 定位：</b>梯度下降是深度学习的"发动机"——后续交叉熵损失、张量运算、矩阵分解，都靠它把参数优化出来。门店转化率预测场景里，它负责把"区位×业态×客流→转化率"的映射从随机初值逐步拟合到可用。
+  </div>
+
+</div>
+</body>
+</html>

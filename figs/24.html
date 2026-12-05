@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IV 工具变量 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>IV 工具变量 · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）第 4 期。当存在未测混杂（后门路径 T←U→Y 切不断）时，PSM 也失效。找一个外生变量 Z：只通过 T 影响 Y、与未测混杂无关，用它带来的"干净外生变化"识别 T→Y。核心：两阶段最小二乘（2SLS）。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：因果图上 IV 切断了哪条后门</span>
+      <span class="fig-q">核心问题：<b>为什么需要一个"额外变量"才能识别因果</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+        <marker id="arrRed" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#B91C1C"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">T（是否发券）→ Y（进店率）本想估因果，但 T←U→Y 后门切不断；Z 是唯一干净的外生来源。</text>
+
+      <!-- 节点 -->
+      <circle cx="200" cy="320" r="55" fill="#FFFBEB" stroke="#B45309" stroke-width="3"/>
+      <text x="200" y="315" text-anchor="middle" font-size="16" font-weight="700" fill="#B45309">Z</text>
+      <text x="200" y="338" text-anchor="middle" font-size="12" fill="#92400E">工具变量</text>
+
+      <circle cx="620" cy="320" r="55" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="3"/>
+      <text x="620" y="315" text-anchor="middle" font-size="16" font-weight="700" fill="#1D4ED8">T</text>
+      <text x="620" y="338" text-anchor="middle" font-size="12" fill="#1E3A8A">处理（发券）</text>
+
+      <circle cx="1040" cy="320" r="55" fill="#F0FDF4" stroke="#15803D" stroke-width="3"/>
+      <text x="1040" y="315" text-anchor="middle" font-size="16" font-weight="700" fill="#15803D">Y</text>
+      <text x="1040" y="338" text-anchor="middle" font-size="12" fill="#166534">结果（进店率）</text>
+
+      <!-- U 未测混杂 -->
+      <circle cx="620" cy="120" r="55" fill="#FEF2F2" stroke="#B91C1C" stroke-width="3"/>
+      <text x="620" y="115" text-anchor="middle" font-size="16" font-weight="700" fill="#B91C1C">U</text>
+      <text x="620" y="138" text-anchor="middle" font-size="12" fill="#991B1B">未测混杂</text>
+
+      <!-- Z→T 主路径 -->
+      <line x1="255" y1="320" x2="565" y2="320" stroke="#0F766E" stroke-width="3" marker-end="url(#arr)"/>
+      <text x="410" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#0F766E">① Z 影响 T</text>
+
+      <!-- T→Y 主路径 -->
+      <line x1="675" y1="320" x2="985" y2="320" stroke="#15803D" stroke-width="3" marker-end="url(#arr)"/>
+      <text x="830" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#15803D">T → Y（要估的因果）</text>
+
+      <!-- U→T 后门 -->
+      <line x1="600" y1="175" x2="615" y2="265" stroke="#B91C1C" stroke-width="2.5" stroke-dasharray="6,4" marker-end="url(#arrRed)"/>
+      <!-- U→Y 后门 -->
+      <path d="M 660 140 Q 900 130 1040 265" stroke="#B91C1C" stroke-width="2.5" stroke-dasharray="6,4" fill="none" marker-end="url(#arrRed)"/>
+      <text x="820" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#B91C1C">后门路径 T←U→Y（切不断）</text>
+
+      <!-- Z ↛ Y 排他：红色叉号 -->
+      <line x1="240" y1="280" x2="1000" y2="200" stroke="#B91C1C" stroke-width="2" stroke-dasharray="4,4"/>
+      <text x="620" y="195" text-anchor="middle" font-size="13" font-weight="700" fill="#B91C1C">② Z 不直接影响 Y（排他性）</text>
+      <text x="620" y="215" text-anchor="middle" font-size="12" fill="#B91C1C">Z→Y 直接路径不存在（画叉）</text>
+
+      <!-- Z ⫫ U 独立性 -->
+      <line x1="220" y1="270" x2="580" y2="150" stroke="#0F766E" stroke-width="2"/>
+      <text x="330" y="180" font-size="13" font-weight="700" fill="#0F766E">③ Z 与 U 独立</text>
+      <text x="330" y="200" font-size="12" fill="#0F766E">（Z 不受未测偏好影响）</text>
+
+      <!-- 一句话本质 -->
+      <rect x="40" y="450" width="1200" height="130" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="485" font-size="14" font-weight="700" fill="#1D4ED8">IV 的本质</text>
+      <text x="60" y="518" font-size="13" fill="#1E3A8A">Z 是一个"外生开关"：它只改变 T、不碰 Y、也跟未测偏好 U 无关。于是 T 的变化里，由 Z 引起的那部分是"干净的"——不含 U 的污染。</text>
+      <text x="60" y="548" font-size="13" fill="#1E3A8A">用这部分干净变化去估 T→Y，就绕过了切不断的后门。这就是为什么 PSM 做不到时，IV 还能给因果效应。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>三条边决定 IV 成立——Z→T（相关）、Z↛Y（排他）、Z⫫U（独立）。缺一条，IV 结论就偏。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：IV 三大识别假设</span>
+      <span class="fig-q">核心问题：<b>一个变量凭什么能当工具</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 假设1 -->
+      <rect x="40" y="60" width="380" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#1D4ED8">① 相关性：Z 真实影响 T</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="128">Z 必须对 T 有可测的、足够强的影响</text>
+        <text x="60" y="162" fill="#15803D" font-weight="700">例：系统按商圈随机分配发券资格 Z，</text>
+        <text x="60" y="186" fill="#15803D">直接决定你能不能拿到券 T</text>
+        <text x="60" y="226" fill="#B91C1C" font-weight="700">弱工具变量陷阱：</text>
+        <text x="60" y="254">Z 对 T 影响太弱 → 估计噪声大、偏倚放大</text>
+        <text x="60" y="282" fill="#64748B">检验：第一阶段 F 统计量 &gt; 10</text>
+        <text x="60" y="310" fill="#64748B">（经验阈值）才算强工具</text>
+      </g>
+
+      <!-- 假设2 -->
+      <rect x="450" y="60" width="380" height="320" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="470" y="92" font-size="14" font-weight="700" fill="#0F766E">② 排他性：Z 只通过 T 影响 Y</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="470" y="128">Z 没有绕过 T 直接作用于 Y 的路径</text>
+        <text x="470" y="162" fill="#15803D" font-weight="700">例：发券资格规则 Z 只改变"拿不拿得到券"，</text>
+        <text x="470" y="186" fill="#15803D">不直接改变用户进店行为</text>
+        <text x="470" y="226" fill="#B91C1C" font-weight="700">最难验证、最易踩坑：</text>
+        <text x="470" y="254">若资格规则本身按商圈客流分层，</text>
+        <text x="470" y="282">商圈又直接影响进店率 → Z 有直接路径，假设破</text>
+        <text x="470" y="318" fill="#64748B">→ 排他性靠业务论证，不能纯统计检验</text>
+      </g>
+
+      <!-- 假设3 -->
+      <rect x="860" y="60" width="380" height="320" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="880" y="92" font-size="14" font-weight="700" fill="#B45309">③ 独立性：Z 与未测混杂无关</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="880" y="128">Z 与 U（未测偏好/动机）不相关</text>
+        <text x="880" y="162" fill="#15803D" font-weight="700">例：资格由系统随机/外生规则决定，</text>
+        <text x="880" y="186" fill="#15803D">不挑"本来就爱买的人"</text>
+        <text x="880" y="226" fill="#B91C1C" font-weight="700">若 Z 是"用户主动申请"：</text>
+        <text x="880" y="254">爱申请的人本就高意向 → Z 与 U 相关，假设破</text>
+        <text x="880" y="290" fill="#64748B">→ 工具最好来自"外生/随机/制度"，</text>
+        <text x="880" y="318" fill="#64748B">而非用户自选择</text>
+      </g>
+
+      <!-- 好工具特征 -->
+      <rect x="40" y="410" width="1200" height="180" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="60" y="442" font-size="14" font-weight="700" fill="#334155">什么样的 Z 是好工具？</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="60" y="478" fill="#15803D" font-weight="700">✅ 外生/随机/制度性：</text>
+        <text x="240" y="478">摇号、随机分配、政策规则、地理/距离等不由个体选择决定的因素</text>
+        <text x="60" y="514" fill="#B91C1C" font-weight="700">❌ 危险信号：</text>
+        <text x="240" y="514">Z 由用户自选择、Z 与 T 弱相关、Z 有业务上的直接效应路径</text>
+        <text x="60" y="550" fill="#B45309" font-weight="700">经典零售/空间工具：</text>
+        <text x="240" y="550">门店到用户的距离（影响是否到店消费，但距离是地理外生的）；系统随机发券资格</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>相关性可统计检验，排他性与独立性主要靠业务论证——选工具时先讲故事：Z 凭什么外生、凭什么不碰 Y。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：两阶段最小二乘（2SLS）</span>
+      <span class="fig-q">核心问题：<b>Z、T、Y 三个数怎么算出因果效应</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 第一阶段 -->
+      <rect x="40" y="60" width="560" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#1D4ED8">第一阶段：用 Z 预测 T</text>
+      <text x="60" y="130" font-size="15" font-family="Cambria,serif" fill="#1E3A8A">T = π₀ + π₁·Z + v</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="166">→ 得到 T 的拟合值 T̂（只由 Z 解释的部分）</text>
+        <text x="60" y="200" fill="#15803D" font-weight="700">T̂ 是 T 里"外生干净"的那部分：</text>
+        <text x="60" y="228">它完全由 Z 驱动，剔除了 U 对 T 的自选择影响</text>
+        <text x="60" y="262" fill="#64748B">例：资格规则 Z=1 的人，预测其发券概率 T̂</text>
+        <text x="60" y="300" fill="#B45309" font-weight="700">→ 同时报告 F 统计量（检验 Z 是否强工具）</text>
+      </g>
+
+      <!-- 箭头 -->
+      <line x1="600" y1="200" x2="660" y2="200" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr2)"/>
+      <text x="630" y="190" font-size="12" fill="#0F766E">T̂</text>
+
+      <!-- 第二阶段 -->
+      <rect x="660" y="60" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="92" font-size="14" font-weight="700" fill="#15803D">第二阶段：用 T̂ 回归 Y</text>
+      <text x="680" y="130" font-size="15" font-family="Cambria,serif" fill="#166534">Y = β₀ + β₁·T̂ + ε</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="680" y="166" font-weight="700">β₁ 就是 IV 估计的因果效应</text>
+        <text x="680" y="200" fill="#64748B">因为 T̂ 不含 U 的污染，β₁ 绕过了后门</text>
+        <text x="680" y="234" fill="#15803D">直觉（Wald 估计）：</text>
+        <text x="680" y="262" font-family="Cambria,serif" fill="#15803D">β_IV = (Z=1 组 Y 差 − Z=0 组 Y 差)</text>
+        <text x="700" y="288" font-family="Cambria,serif" fill="#15803D">       ÷ (Z=1 组 T 率 − Z=0 组 T 率)</text>
+        <text x="680" y="322" fill="#64748B">= "Z 带来的 Y 变化" ÷ "Z 带来的 T 变化"</text>
+      </g>
+
+      <!-- 示意 -->
+      <rect x="40" y="370" width="1200" height="220" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="402" font-size="14" font-weight="700" fill="#B45309">示意（演示用示意数据：发券对进店率的影响）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="438">Z=1（有资格）组：发券率 80%，进店率 35%</text>
+        <text x="60" y="468">Z=0（无资格）组：发券率 20%，进店率 27%</text>
+        <text x="60" y="506" font-family="Cambria,serif" font-weight="700" fill="#15803D">β_IV = (35% − 27%) / (80% − 20%) = 8pp / 60% ≈ 13.3pp</text>
+        <text x="60" y="544" fill="#64748B">含义：Z 让发券率多了 60pp，进店率多了 8pp；每多一个"真实发券的人"，进店率约提升 13.3pp</text>
+        <text x="60" y="572" fill="#B91C1C">注意：IV 估的是"被工具影响到的那批人"的局部效应（LATE），不是全体平均效应</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>第一阶段 Z→T 抽出干净的 T̂；第二阶段 T̂→Y 得 β。β = Z 带来的 Y 变化 ÷ Z 带来的 T 变化。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：弱工具、LATE 与方法对比</span>
+      <span class="fig-q">核心问题：<b>IV 估的到底是谁的效应、什么时候不可信</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 弱工具 -->
+      <rect x="40" y="50" width="580" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B91C1C">常见失效：弱工具变量</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="118">Z 对 T 影响太弱（第一阶段 F &lt; 10）：</text>
+        <text x="60" y="150">· T̂ 几乎不含 T 的真实变化，主要是噪声</text>
+        <text x="60" y="180">· 第二阶段把噪声当信号，β 偏倚极大、置信区间爆炸</text>
+        <text x="60" y="216" font-weight="700" fill="#B91C1C">对策：</text>
+        <text x="60" y="244">· 找更强的工具（F&gt;10 经验线）</text>
+        <text x="60" y="272">· 多个工具并用；报告弱工具稳健标准误</text>
+      </g>
+
+      <!-- LATE -->
+      <rect x="660" y="50" width="580" height="260" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#B45309">IV 估的是 LATE（局部平均处理效应）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="680" y="118">IV 只识别"被工具 Z 改变行为的人"的效应</text>
+        <text x="680" y="152" font-weight="700">→  complier（依从者）：Z=1 才发券、Z=0 不发券的人</text>
+        <text x="680" y="188" fill="#64748B">不是：无论有没有资格都会发券的人（always-taker）</text>
+        <text x="680" y="216" fill="#64748B">也不是：有资格也不发券的人（never-taker）</text>
+        <text x="680" y="252" fill="#B45309">→ 业务解读要谨慎：IV 效应 ≠ 全体用户平均效应</text>
+      </g>
+
+      <!-- 方法对比 -->
+      <rect x="40" y="340" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="372" font-size="14" font-weight="700" fill="#0F766E">方法梯度：因果识别假设的强弱</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="408" font-weight="700">RCT：</text>
+        <text x="140" y="408">随机分组，平衡一切混杂（可测+不可测），ATE，金标准</text>
+        <text x="60" y="444" font-weight="700">DID：</text>
+        <text x="140" y="444">面板+平行趋势，控时不变混杂，可有时变混杂残留</text>
+        <text x="60" y="480" font-weight="700">PSM：</text>
+        <text x="140" y="480">单期截面+混杂全可测，未测混杂补不回</text>
+        <text x="60" y="516" font-weight="700">IV：</text>
+        <text x="140" y="516" fill="#15803D">有未测混杂也能做，但必须找到满足三假设的外生工具；估的是 LATE</text>
+        <text x="60" y="556" fill="#64748B">→ 方法越往后，识别假设越刁钻（能找到工具比能做面板更难），但都是"做不了 RCT"时逼近因果的路径</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>IV 是最后一道防线——有未测混杂时仍可能识别，但前提是找到一个真正外生、强相关、排他的工具；它估的是依从者的局部效应，不是全体平均。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 定位：</b>RCT → DID → PSM → IV，是因果识别的方法梯度。IV 用一个外生"开关"绕过切不断的后门，但三假设（尤其排他性）主要靠业务论证，找工具是门手艺——这也是为什么好的 IV 研究往往先讲一个漂亮的制度故事。
+  </div>
+
+</div>
+</body>
+</html>

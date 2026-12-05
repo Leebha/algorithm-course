@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图 Embedding 业务落地要点 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>图 Embedding 业务落地要点 · C4 分层技术图解</h1>
+    <p>主题：阶段 2（图算法 &amp; 表示学习）收官。把第 11-19 期的图算法从"原理"落到"业务可用"：建图 → 选型 → 训练 → 嵌入存储 → 下游应用，以及工程参数、冷启动与踩坑清单。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 落地全景管线 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：图 Embedding 落地六段管线</span>
+      <span class="fig-q">核心问题：<b>从业务数据到可用嵌入，中间过哪几段</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">一条完整落地链：业务事件 → 建图 → 选模型 → 训练 → 嵌入入库 → 下游业务调用。每段都有明确输入/输出与决策点。</text>
+
+      <!-- 六段流程 -->
+      <g font-size="12.5">
+        <!-- 段1 -->
+        <rect x="40" y="70" width="185" height="150" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+        <text x="55" y="98" font-size="13.5" font-weight="700" fill="#1D4ED8">① 数据→图</text>
+        <text x="55" y="126" fill="#1E3A8A">业务事件表</text>
+        <text x="55" y="148" fill="#1E3A8A">订单/到访/共现</text>
+        <text x="55" y="170" fill="#1E3A8A">→ 节点 &amp; 边表</text>
+        <text x="55" y="196" fill="#64748B">输出：图结构</text>
+        <!-- 箭头 -->
+        <line x1="225" y1="145" x2="248" y2="145" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- 段2 -->
+        <rect x="248" y="70" width="185" height="150" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="263" y="98" font-size="13.5" font-weight="700" fill="#B45309">② 模型选型</text>
+        <text x="263" y="126" fill="#92400E">无属性→游走类</text>
+        <text x="263" y="148" fill="#92400E">有属性→GNN</text>
+        <text x="263" y="170" fill="#92400E">高阶共现→超图</text>
+        <text x="263" y="196" fill="#64748B">决策点（图2）</text>
+        <line x1="433" y1="145" x2="456" y2="145" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- 段3 -->
+        <rect x="456" y="70" width="185" height="150" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="471" y="98" font-size="13.5" font-weight="700" fill="#15803D">③ 训练</text>
+        <text x="471" y="126" fill="#166534">维度/窗口/负采样</text>
+        <text x="471" y="148" fill="#166534">图采样/邻域聚合</text>
+        <text x="471" y="170" fill="#166534">早停 + 验证集</text>
+        <text x="471" y="196" fill="#64748B">输出：嵌入矩阵</text>
+        <line x1="641" y1="145" x2="664" y2="145" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- 段4 -->
+        <rect x="664" y="70" width="185" height="150" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="679" y="98" font-size="13.5" font-weight="700" fill="#0F766E">④ 嵌入存储</text>
+        <text x="679" y="126" fill="#134E4A">向量库/Redis</text>
+        <text x="679" y="148" fill="#134E4A">节点ID→向量</text>
+        <text x="679" y="170" fill="#134E4A">近邻检索 ANN</text>
+        <text x="679" y="196" fill="#64748B">输出：在线查询</text>
+        <line x1="849" y1="145" x2="872" y2="145" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- 段5 -->
+        <rect x="872" y="70" width="185" height="150" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+        <text x="887" y="98" font-size="13.5" font-weight="700" fill="#1D4ED8">⑤ 下游应用</text>
+        <text x="887" y="126" fill="#1E3A8A">推荐/检索/分类</text>
+        <text x="887" y="148" fill="#1E3A8A">作为特征喂ML</text>
+        <text x="887" y="170" fill="#1E3A8A">相似节点召回</text>
+        <text x="887" y="196" fill="#64748B">业务指标回收</text>
+        <line x1="1057" y1="145" x2="1080" y2="145" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+        <!-- 段6 -->
+        <rect x="1080" y="70" width="160" height="150" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+        <text x="1095" y="98" font-size="13.5" font-weight="700" fill="#B91C1C">⑥ 评估迭代</text>
+        <text x="1095" y="126" fill="#991B1B">离线指标</text>
+        <text x="1095" y="148" fill="#991B1B">在线A/B</text>
+        <text x="1095" y="170" fill="#991B1B">定期重训</text>
+        <text x="1095" y="196" fill="#64748B">闭环</text>
+      </g>
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 零售映射 -->
+      <rect x="40" y="260" width="1200" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="292" font-size="14" font-weight="700" fill="#15803D">零售/空间建模实例：门店共现图</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="326">· 数据：30 个门店历史进店流、品牌-商圈共现、用户-门店到访记录</text>
+        <text x="60" y="356">· 建图：节点=门店/品牌/用户；边=共现/到访/同商圈（含权重=频次）</text>
+        <text x="60" y="386">· 嵌入：每个门店得到 d=64 维向量，向量距离≈空间/客流结构相似度</text>
+        <text x="60" y="416">· 应用：新店选址召回相似门店组合、商圈招商品牌推荐、用户到店预测特征</text>
+      </g>
+
+      <!-- 关键认知 -->
+      <rect x="40" y="490" width="1200" height="150" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="522" font-size="14" font-weight="700" fill="#B45309">落地第一性原理</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="556">· 嵌入不是目的，是"把图结构压成向量供下游用"——价值在下游任务（召回/特征/检索），不在向量本身</text>
+        <text x="60" y="586">· 80% 落地问题不在模型，在：图建得对不对（边权/时间窗/去重）、冷启动、新旧嵌入一致性</text>
+        <text x="60" y="616">· 先跑通 DeepWalk/Node2Vec 基线，再考虑 GNN；能用简单模型达标就不上复杂模型</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>落地是六段管线，不是"选个算法跑一下"。图建得对不对、嵌入怎么存怎么更新，比模型选型更决定成败。</div>
+  </div>
+
+  <!-- ============ 图 2 · 选型决策 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：选型决策树与方法对照</span>
+      <span class="fig-q">核心问题：<b>什么业务场景该用哪种图 Embedding 方法</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">按"有没有节点属性"和"关系是两两还是高阶"两个维度选型；优先选能达标里最简单的。</text>
+
+      <!-- 决策树 -->
+      <rect x="40" y="60" width="1200" height="240" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <g font-size="13">
+        <text x="60" y="94" font-weight="700" fill="#334155">Q1：节点有没有可用属性（文本/画像/经纬度/品类）？</text>
+        <text x="80" y="126" fill="#15803D">有 → Q2：需要边权/有向？</text>
+        <text x="100" y="154" fill="#1E3A8A">      普通无向 → GCN（第15期）</text>
+        <text x="100" y="180" fill="#1E3A8A">      边权差异大/有向 → GAT（第16期，注意力加权）</text>
+        <text x="80" y="212" fill="#B45309">无 → Q3：只看拓扑结构、要相似节点召回？</text>
+        <text x="100" y="240" fill="#1E3A8A">      结构相似即可 → DeepWalk（第12期）/ Node2Vec（第13期，可调同社区vs跨社区）</text>
+        <text x="100" y="266" fill="#1E3A8A">      关系是一组节点共现（购物篮/商圈）→ 超图（第19期）</text>
+      </g>
+
+      <!-- 对照表 -->
+      <rect x="40" y="320" width="1200" height="330" rx="10" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/>
+      <text x="60" y="352" font-size="14" font-weight="700" fill="#1E3A8A">方法落地对照（阶段 2 全谱）</text>
+      <g font-size="12" fill="#334155">
+        <!-- 表头 -->
+        <rect x="60" y="368" width="1160" height="30" fill="#EFF6FF"/>
+        <text x="75" y="388" font-weight="700">方法</text>
+        <text x="260" y="388" font-weight="700">是否需节点属性</text>
+        <text x="450" y="388" font-weight="700">最适合的业务</text>
+        <text x="820" y="388" font-weight="700">落地成本</text>
+        <text x="1000" y="388" font-weight="700">优先度</text>
+        <line x1="60" y1="398" x2="1220" y2="398" stroke="#CBD5E1"/>
+
+        <text x="75" y="424">DeepWalk</text><text x="260" y="424">否</text><text x="450" y="424">纯结构相似节点召回（好友/相似门店）</text><text x="820" y="424">低（游走+Word2Vec）</text><text x="1000" y="424">基线首选</text>
+        <line x1="60" y1="434" x2="1220" y2="434" stroke="#E2E8F0"/>
+        <text x="75" y="458">Node2Vec</text><text x="260" y="458">否</text><text x="450" y="458">需平衡"同社区紧密"vs"跨链路相似"</text><text x="820" y="458">低（多两个参数p/q）</text><text x="1000" y="458">DeepWalk 不够时</text>
+        <line x1="60" y1="468" x2="1220" y2="468" stroke="#E2E8F0"/>
+        <text x="75" y="492">GCN</text><text x="260" y="492">是</text><text x="450" y="492">节点属性丰富、要半监督分类/预测</text><text x="820" y="492">中（需图框架）</text><text x="1000" y="492">有属性时主力</text>
+        <line x1="60" y1="502" x2="1220" y2="502" stroke="#E2E8F0"/>
+        <text x="75" y="526">GAT</text><text x="260" y="526">是</text><text x="450" y="526">邻居重要性不均（核心门店vs边缘门店）</text><text x="820" y="526">中高</text><text x="1000" y="526">GCN 不足时</text>
+        <line x1="60" y1="536" x2="1220" y2="536" stroke="#E2E8F0"/>
+        <text x="75" y="560">超图</text><text x="260" y="560">可</text><text x="450" y="560">一组节点同事件共现（购物篮/商圈组）</text><text x="820" y="560">中高</text><text x="1000" y="560">高阶共现才用</text>
+        <line x1="60" y1="570" x2="1220" y2="570" stroke="#E2E8F0"/>
+        <text x="75" y="594">链路预测</text><text x="260" y="594">可</text><text x="450" y="594">预测缺失边/未来关系（谁下月来）</text><text x="820" y="594">中</text><text x="1000" y="594">嵌入后的下游任务</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>两问选型：有没有节点属性？关系是两两还是高阶共现？默认从 DeepWalk 基线起步，达标即停。</div>
+  </div>
+
+  <!-- ============ 图 3 · 工程参数 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：关键工程参数与更新策略</span>
+      <span class="fig-q">核心问题：<b>维度/窗口/负采样/冷启动怎么定</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 参数 -->
+      <rect x="40" y="50" width="580" height="340" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B45309">关键超参与经验起点（演示用示意值，需按业务调）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="118">· 嵌入维度 d：64~128 起步；节点多/关系复杂取 128~256</text>
+        <text x="72" y="142" fill="#64748B">  过高→过拟合+存储爆炸；过低→信息不足</text>
+        <text x="60" y="172">· 游走窗口：5~10；每条游走长度 40~80；每节点游走 10~40 条</text>
+        <text x="60" y="202">· 负采样：5~20 个负节点（Word2Vec 同款）</text>
+        <text x="60" y="232">· Node2Vec p/q：p 控制回访、q 控制向外探；先 p=q=1（即 DeepWalk）</text>
+        <text x="60" y="262">· GNN 层数：2 层为佳，&gt;3 层易过平滑（节点向量趋同）</text>
+        <text x="60" y="292">· 学习率 0.01 量级，early stopping 按下游验证指标</text>
+        <text x="60" y="322" fill="#B91C1C">· 红线：GNN 超过 3~4 层几乎必然过平滑——不是越深越好</text>
+      </g>
+
+      <!-- 更新策略 -->
+      <rect x="660" y="50" width="580" height="340" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#0F766E">图会变：嵌入更新与冷启动</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="680" y="118">· 静态图 vs 动态图：业务边天天新增（新订单/新店），嵌入会过期</text>
+        <text x="680" y="148">· 更新频率：日更/周更重训；或增量更新受影响节点</text>
+        <text x="680" y="178">· 版本一致性：在线查询与离线特征必须用同一版嵌入，否则特征穿越</text>
+        <text x="680" y="208">· 冷启动节点（新店/新品牌）：</text>
+        <text x="692" y="232" fill="#64748B">  ① 用节点属性+GNN 直接推理（DeepWalk 做不到）</text>
+        <text x="692" y="256" fill="#64748B">  ② 用其邻居/共现节点向量做平均初始化</text>
+        <text x="692" y="280" fill="#64748B">  ③ 先放通用向量占位，积累边后再重训</text>
+        <text x="680" y="312">· 这也是"有属性选 GNN"的核心理由之一：GNN 能给新节点出向量</text>
+      </g>
+
+      <!-- 评估 -->
+      <rect x="40" y="420" width="1200" height="240" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="452" font-size="14" font-weight="700" fill="#15803D">怎么知道嵌入好不好：离线指标 → 在线验证</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="486">· 无监督场景：用下游任务指标反推——相似节点召回命中率、链路预测 AUC、节点分类准确率</text>
+        <text x="60" y="516">· 不要只看 embedding 内聚/降维可视化好看就上线，必须落到业务指标</text>
+        <text x="60" y="546">· 在线：A/B 看核心业务指标（CTR/到店率/转化率），嵌入只是特征或召回手段</text>
+        <text x="60" y="576">· 对照组：纯特征模型（不用图）vs +图嵌入模型——图带来的增量才是图的价值</text>
+        <text x="60" y="612" fill="#64748B">· 常见陷阱：离线涨、在线不涨 → 检查特征穿越、分布漂移、新旧嵌入不一致</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>参数从经验起点调；GNN 层数别贪深（过平滑）；动态图要解决版本一致与冷启动；最终用业务 A/B 而非可视化好坏判断。</div>
+  </div>
+
+  <!-- ============ 图 4 · 踩坑清单 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：落地踩坑清单</span>
+      <span class="fig-q">核心问题：<b>业务上线最常死在哪几步</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <rect x="40" y="50" width="1200" height="590" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="86" font-size="15" font-weight="700" fill="#B91C1C">图 Embedding 业务落地 · 高频踩坑清单（按致死率排序）</text>
+      <line x1="60" y1="98" x2="1220" y2="98" stroke="#FECACA"/>
+      <g font-size="13" fill="#991B1B">
+        <text x="72" y="134" font-weight="700">坑 1 · 图建错了（致死率最高）</text>
+        <text x="90" y="160" fill="#B91C1C">边权没归一（一次大额共现压过几十次小额）、时间窗不分（去年关系和今天混在一起）、重复边没去重</text>
+
+        <text x="72" y="204" font-weight="700">坑 2 · 把嵌入当目的</text>
+        <text x="90" y="230" fill="#B91C1C">追求向量可视化漂亮、维度大，却没接下游召回/特征——嵌入没有独立业务价值</text>
+
+        <text x="72" y="274" font-weight="700">坑 3 · 过平滑 / 层数贪深</text>
+        <text x="90" y="300" fill="#B91C1C">GNN 堆 4-5 层，所有节点向量趋同，区分度归零；2 层通常最优</text>
+
+        <text x="72" y="344" font-weight="700">坑 4 · 新旧嵌入不一致 / 特征穿越</text>
+        <text x="90" y="370" fill="#B91C1C">离线训练用 T 版嵌入、在线打分用 T+1 版；或把未来边泄露进训练图</text>
+
+        <text x="72" y="414" font-weight="700">坑 5 · 冷启动节点无向量</text>
+        <text x="90" y="440" fill="#B91C1C">新店/新品在 DeepWalk 里没有游走路径→零向量；需 GNN 属性推理或邻居均值兜底</text>
+
+        <text x="72" y="484" font-weight="700">坑 6 · 方法选型过度</text>
+        <text x="90" y="510" fill="#B91C1C">数据只是两两关系硬上超图；纯结构相似硬上 GNN——工程复杂度与收益不匹配</text>
+
+        <text x="72" y="554" font-weight="700">坑 7 · 不做纯特征对照</text>
+        <text x="90" y="580" fill="#B91C1C">无法证明图嵌入相对"直接用节点属性"带来了增量——可能白建了图</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>落地失败多在工程与建模判断，不在算法精度。图建对、接下游、控层数、保一致、做对照，是五条生命线。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 2 收官要点：</b>图 Embedding 落地 = 建对图 + 选对模型 + 存对向量 + 接对下游。模型演进线（DeepWalk→Node2Vec→GCN→GAT→超图）是"从纯拓扑到有属性、从两用到高阶共现"的能力递增，但落地时默认从简单基线起步。明日进入阶段 3：因果推断（RCT 起步）。
+  </div>
+
+</div>
+</body>
+</html>

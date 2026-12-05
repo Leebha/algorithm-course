@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>表格模型选型与验证 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>表格模型选型与验证 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。基准口径：Grinsztajn 等，NeurIPS 2022（45 数据集，arXiv 2207.08815）；McElfresh 等，NeurIPS 2023（176 数据集，arXiv 2305.02997）；Shwartz-Ziv 与 Armon，Information Fusion 2022（11 数据集，arXiv 2106.03253）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：数据画像 → 候选阶梯 → 分层验证 → 决策门槛</span>
+      <span class="fig-q">核心问题：<b>选型的输入是数据画像与验证协议，还是模型清单</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 数据画像</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">n_eff：独立门店数</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">p：列数与 d/n 比</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">信噪比：标签测量误差</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">规整度：偏度与重尾</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 先定位数据区间</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 候选阶梯</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">均值 → GBDT 默认参数</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">→ 轻调参 GBDT</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">→ 表格基础模型</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">→ 深度表格模型</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 逐级加码，不跳级</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 分层验证</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">按门店分组切分</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">按时间前向切分</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">外层评估、内层调参</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">5 折 × 3 个种子</text>
+<text x="686" y="218" font-size="13" fill="#1E293B">⇒ 指标必须带区间</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 决策输出</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">冠军 + 置信区间</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">三类区位切片稳健</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">校准与打分成本</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">上线门槛与回滚</text>
+<text x="1006" y="218" font-size="13" fill="#1E293B">⇒ 不达标不采纳</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">三条基准研究的硬结论</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">Grinsztajn 等：45 个数据集，每个学习器 2 万 GPU 小时调参；约 1 万样本内树模型仍是 SOTA，调参后差距不消失</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">McElfresh 等：19 种算法 × 176 个数据集；家族之争被高估，约三分之一数据集轻调参 GBDT 的收益大于换家族</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">Shwartz-Ziv 等：11 个数据集，XGBoost 全面胜过深度模型，含这些模型自己论文里的数据集；调参代价低一个数量级</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">共同结论：选型不是选最强模型，而是选「在这个样本区间内最稳的模型」</text><rect x="30" y="525" width="1220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="552" font-size="13.5" font-weight="700" fill="#15803D">门店转化率场景中的落位</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">场景：145 家门店（45 写字楼 + 60 商圈 + 40 社区）、180 列、按周切片的 panel</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">145 家 × 20 周约 3000 行，但独立单元只有 145 家 → 按行随机切分必然泄漏</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">价值：本期结论直接决定第 55 期「门店小样本转化率预测」用哪个模型族、怎么验证</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界：本期分界线是经验近似，最终以本店数据上的组外验证结果为准，不照搬阈值</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：分界线判定、基线阶梯、验证协议、上线门槛</span>
+      <span class="fig-q">核心问题：<b>四个部件各自防住哪一类选型错误</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">模块一：分界线判定</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">四个判据：n_eff、p 与 d/n 比、标签噪声、分布规整度</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">经验分界：n_eff 小于 200 → 分组均值收缩 + 浅 GBDT</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">200 至 2000 → 轻调参 GBDT 为主，表格基础模型挑战</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">2000 至 5 万 → GBDT 与深度模型竞速，看交互强度</text>
+<text x="46" y="223" font-size="13" fill="#1E293B">大于 5 万 → 深度与基础模型才开始有位置</text><rect x="650" y="60" width="600" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：基线阶梯</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">第 0 级：全局均值，必须报，作为一切的下界</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">第 1 级：品牌 × 区位 × 业态 的分组均值</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">第 2 级：GBDT 默认参数；第 3 级：轻调参 GBDT</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">第 4 级：表格基础模型、深度表格模型</text>
+<text x="666" y="223" font-size="13" fill="#1E293B">规则：某一级赢不过上一级，就停在上一级</text><rect x="30" y="265" width="600" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="292" font-size="13.5" font-weight="700" fill="#0F766E">模块三：验证协议</text>
+<text x="46" y="328" font-size="13" fill="#1E293B">切分：GroupKFold 按 store_id，禁止按行随机</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">时间：训练不晚于 2025Q3，测试 2025Q4，前向验证</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">调参：外层 5 折评估，内层 3 折调参，嵌套进行</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">重复：3 个分组种子，报告均值 ± 标准差</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">区间：按门店整簇 bootstrap 1000 次</text><rect x="650" y="265" width="600" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="292" font-size="13.5" font-weight="700" fill="#15803D">模块四：上线门槛</text>
+<text x="666" y="328" font-size="13" fill="#1E293B">点估计：MAE 或 AUC 优于基线不少于业务最小效应</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">区间：95% 区间下限仍为正，上限在可接受范围</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">切片：三类区位、三类业态均不劣化</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">校准：ECE 达标，P90 覆盖率接近 90%</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">成本：单店打分延迟与重训周期可接受；缺一项不采纳</text><rect x="30" y="470" width="1220" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="497" font-size="13.5" font-weight="700" fill="#15803D">四个模块的相互约束</text>
+<text x="46" y="533" font-size="13" fill="#1E293B">分界线决定候选范围 → 基线阶梯防止跳过弱基线 → 验证协议决定「赢」是否可信 → 门槛决定是否落地</text>
+<text x="46" y="558" font-size="13" fill="#1E293B">任一环缺失：无分界线则用错模型族；无嵌套则调参泄漏；无区间则把噪声当提升；无门槛则上线即失控</text><rect x="30" y="610" width="1220" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="637" font-size="13.5" font-weight="700" fill="#0F766E">与前九期的关系</text>
+<text x="46" y="671" font-size="11" fill="#1E293B">46-47 给边界判据，48-50 给先验拟合，51-53 给深度与树软化谱系；本期不引入新模型，只给一把尺</text>
+<text x="46" y="692" font-size="11" fill="#1E293B">尺子的三个要素：同一套切分、同一份调参预算、同一组指标与区间</text>
+<text x="46" y="713" font-size="11" fill="#1E293B">⇒ 前九期是候选清单，本期是选择规则；第 55 期在这把尺子上做门店落地</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一次选型运行从评估单元到显著性判定的六步</span>
+      <span class="fig-q">核心问题：<b>同一次运行要算多少模型，区间与结论从哪来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="370" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#0F766E">① 评估单元</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">独立单元 = 门店，不是行</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">145 家 × 20 周约 3000 行</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">ICC 0.7 → n_eff 约 200</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">⇒ 后续容量按 200 计</text><rect x="420" y="60" width="390" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="436" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">② 切分</text>
+<text x="436" y="123" font-size="13" fill="#1E293B">GroupKFold(5) 按 store_id</text>
+<text x="436" y="148" font-size="13" fill="#1E293B">时间前向：Q1-Q3 训、Q4 测</text>
+<text x="436" y="173" font-size="13" fill="#1E293B">两套切分都要报</text>
+<text x="436" y="198" font-size="13" fill="#1E293B">⇒ 组外与时间外各一份</text><rect x="830" y="60" width="420" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="846" y="87" font-size="13.5" font-weight="700" fill="#B45309">③ 内层调参</text>
+<text x="846" y="123" font-size="13" fill="#1E293B">外层每一折的训练部分再切 3 折</text>
+<text x="846" y="148" font-size="13" fill="#1E293B">每个模型 30 至 50 组随机搜索</text>
+<text x="846" y="173" font-size="13" fill="#1E293B">同一预算分配给所有候选</text>
+<text x="846" y="198" font-size="13" fill="#1E293B">⇒ 公平比较的前提</text><rect x="30" y="255" width="370" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="282" font-size="13.5" font-weight="700" fill="#15803D">④ 指标</text>
+<text x="46" y="318" font-size="13" fill="#1E293B">回归：MAE、MAPE、P90 覆盖率</text>
+<text x="46" y="343" font-size="13" fill="#1E293B">分类：AUC、Brier、ECE</text>
+<text x="46" y="368" font-size="13" fill="#1E293B">业务：top-k 选点命中率</text>
+<text x="46" y="393" font-size="13" fill="#1E293B">⇒ 至少一对「误差 + 校准」</text><rect x="420" y="255" width="390" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="436" y="282" font-size="13.5" font-weight="700" fill="#B45309">⑤ 区间</text>
+<text x="436" y="318" font-size="13" fill="#1E293B">按门店整簇重采样 1000 次</text>
+<text x="436" y="343" font-size="13" fill="#1E293B">每次重算两个模型的指标</text>
+<text x="436" y="368" font-size="13" fill="#1E293B">取 Δ 的 2.5 与 97.5 分位</text>
+<text x="436" y="393" font-size="13" fill="#1E293B">⇒ 得到「可能赢多少」</text><rect x="830" y="255" width="420" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="846" y="282" font-size="13.5" font-weight="700" fill="#B91C1C">⑥ 显著性</text>
+<text x="846" y="318" font-size="13" fill="#1E293B">区间下限大于 0 才算赢</text>
+<text x="846" y="343" font-size="13" fill="#1E293B">同时要求 Δ 不小于业务阈值</text>
+<text x="846" y="368" font-size="13" fill="#1E293B">否则判为「无差别」</text>
+<text x="846" y="393" font-size="13" fill="#1E293B">⇒ 无差别就选便宜的</text><rect x="30" y="465" width="1220" height="120" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="492" font-size="13.5" font-weight="700" fill="#B45309">算力账：一次完整选型的拟合次数</text>
+<text x="46" y="525" font-size="10" fill="#1E293B">5 折 × 3 折内层 × 3 种子 × 6 个候选 × 40 组配置 ≈ 10,800 次拟合</text>
+<text x="46" y="544" font-size="10" fill="#1E293B">3000 行、180 列的 GBDT 单次拟合约 1 至 3 秒；深度模型约 30 至 60 秒 → 深度候选须减预算或减种子</text>
+<text x="46" y="563" font-size="10" fill="#1E293B">⇒ 调参预算必须显式分配，否则「深度模型」输在预算而不是能力</text><rect x="30" y="600" width="1220" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="627" font-size="13.5" font-weight="700" fill="#B91C1C">同一协议下的示例读数（假设值，非实测）</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">145 店、3000 行：GBDT 默认 MAE 0.041；轻调参 0.036；深度模型 0.039，其区间与 0.036 重叠</text>
+<text x="46" y="688" font-size="13" fill="#1E293B">按协议判为「无差别」，应选更便宜的 GBDT；这正是小样本区间最常见的结局</text>
+<text x="46" y="713" font-size="13" fill="#1E293B">换到 5 万行以上，同一协议才可能给出「深度胜」的结论</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>区间为何由有效样本而非行数决定，如何对应到门店选型</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="266" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学机制：式子和判定条件</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">有效样本：n_eff = n / (1 + (m−1)·ICC)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">参数比：ρ = D / n_eff；ρ 小于 1 才谈深度</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">区间放大：宽度按 √(n / n_eff) 放大</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">配对 bootstrap：Δ* = M_A(D*) − M_B(D*)</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">95% 区间取 Δ* 的 2.5 与 97.5 分位</text>
+<text x="46" y="243" font-size="13" fill="#1E293B">AUC 比较：DeLong 检验，考虑两模型相关</text>
+<text x="46" y="268" font-size="13" fill="#1E293B">校准：ECE = Σ (n_b/N)·|acc_b − conf_b|</text>
+<text x="46" y="293" font-size="13" fill="#1E293B">采纳：区间下限大于 0 且 Δ 不小于 δ</text><rect x="650" y="55" width="600" height="241" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">读数边界：区间有多宽</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">区间宽度由 n_eff 决定，不由行数决定</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">把 3000 行当独立样本 → 区间被低估约 4 倍</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">同店不同周的客流高度相关，ICC 常在 0.6 以上</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">ICC 越高，n_eff 越接近门店数；ICC 低才接近行数</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">145 店 × 20 周：n_eff 落在 145 至 3000 之间</text>
+<text x="666" y="243" font-size="13" fill="#1E293B">稳健做法：先估 ICC，再算 n_eff，再定参数上限</text>
+<text x="666" y="268" font-size="13" fill="#1E293B">参数上限约 n_eff / 10；报不出区间的指标不可用于决策</text><rect x="30" y="370" width="1220" height="171" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="397" font-size="13.5" font-weight="700" fill="#15803D">门店场景的数值对照</text>
+<text x="46" y="431" font-size="11" fill="#1E293B">背景：145 家门店、180 列、按周 panel；目标为到店 → 成交转化率</text>
+<text x="46" y="452" font-size="11" fill="#1E293B">n_eff：ICC 0.7 时约 200；参数上限 D 约 20，深度模型十万级参数不满足</text>
+<text x="46" y="473" font-size="11" fill="#1E293B">候选排序：轻调参 GBDT 与表格基础模型同区竞争，深度模型不进候选</text>
+<text x="46" y="494" font-size="11" fill="#1E293B">TabPFN 的训练集上限为 1000（v1）与 10000（v2），145 家门店落在其适用区；McElfresh 等发现随机只取 3000 点仍平均领先</text>
+<text x="46" y="515" font-size="11" fill="#1E293B">⇒ 本期结论：主线用轻调参 GBDT，基础模型作挑战者，深度模型等样本量上去再评估</text><rect x="30" y="560" width="1220" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="587" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="46" y="623" font-size="13" fill="#1E293B">用随机 KFold 切分行 → 同店不同周泄漏，AUC 虚高，上线后回落</text>
+<text x="46" y="648" font-size="13" fill="#1E293B">只报单点指标 → 无法区分「真提升」与「重采样噪声」</text>
+<text x="46" y="673" font-size="13" fill="#1E293B">在同一测试集上调参再报分 → 调参泄漏；须嵌套 CV 或独立留出集</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

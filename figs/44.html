@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LoRA 与参数高效微调 PEFT · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>LoRA 与参数高效微调 PEFT · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 44 期。冻结预训练权重，在旁路加两个小矩阵，只训练 0.1% 参数就能达到全量微调效果。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体对比 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体对比：全量微调 vs LoRA</span>
+      <span class="fig-q">核心问题：<b>为什么大模型不能全量微调</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 全量微调 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">全量微调（Full Finetune）</text>
+      <g font-size="13" fill="#7F1D1D">
+        <text x="60" y="125" fill="#B45309" font-weight="700">做法：</text>
+        <text x="60" y="155">· 预训练模型的所有权重都参与训练</text>
+        <text x="60" y="180">· 每个任务存一份完整模型权重</text>
+        <text x="60" y="220" fill="#B45309" font-weight="700">问题（以 LLaMA-7B 为例）：</text>
+        <text x="60" y="250">· 模型参数：70 亿</text>
+        <text x="60" y="275">· 训练时显存：约 120 GB（含优化器状态）</text>
+        <text x="60" y="300">· 每个任务存一份：14 GB</text>
+        <text x="60" y="325">· 10 个任务 = 140 GB 存储</text>
+        <text x="60" y="365" fill="#B45309" font-weight="700">痛点：</text>
+        <text x="60" y="395">· 显存不够：一张 A100 80GB 训不动 7B 全量</text>
+        <text x="60" y="420">· 存储太贵：每个任务存一份大模型</text>
+        <text x="60" y="445">· 切换慢：换任务要换整个模型</text>
+        <text x="60" y="485" fill="#B45309" font-weight="700">结论：</text>
+        <text x="60" y="515">· 大模型全量微调太贵，不实用</text>
+        <text x="60" y="540">· 需要一种"只训练很少参数"的方法</text>
+        <text x="60" y="580" fill="#B91C1C" font-weight="700">→ 全量微调：效果好，但太贵。</text>
+      </g>
+
+      <!-- LoRA -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">LoRA（Low-Rank Adaptation）</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="125" fill="#B45309" font-weight="700">做法：</text>
+        <text x="670" y="155">· 冻结预训练模型所有权重（不动）</text>
+        <text x="670" y="180">· 在旁路加两个小矩阵 A 和 B，只训练 A 和 B</text>
+        <text x="670" y="220" fill="#B45309" font-weight="700">优势（以 LLaMA-7B 为例）：</text>
+        <text x="670" y="250">· 可训练参数：约 0.1%（700 万）</text>
+        <text x="670" y="275">· 训练时显存：约 20 GB（一张 A100 够）</text>
+        <text x="670" y="300">· 每个任务存一份：约 100 MB（LoRA 权重）</text>
+        <text x="670" y="325">· 10 个任务 = 1 GB 存储</text>
+        <text x="670" y="365" fill="#B45309" font-weight="700">效果：</text>
+        <text x="670" y="395">· 效果接近全量微调（甚至更好）</text>
+        <text x="670" y="420">· 推理时可以把 LoRA 合并回原模型（零延迟）</text>
+        <text x="670" y="445">· 切换任务 = 换一个 100MB 的小文件</text>
+        <text x="670" y="485" fill="#B45309" font-weight="700">结论：</text>
+        <text x="670" y="515">· LoRA 用 0.1% 的参数，达到全量微调效果</text>
+        <text x="670" y="540">· 是大模型微调的工业标配</text>
+        <text x="670" y="580" fill="#15803D" font-weight="700">→ LoRA：效果接近全量微调，但便宜 100 倍。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>全量微调要训练全部参数（贵），LoRA 只训练旁路两个小矩阵（便宜 100 倍），效果接近。</div>
+  </div>
+
+  <!-- ============ 图 2 · LoRA 结构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：LoRA 旁路结构</span>
+      <span class="fig-q">核心问题：<b>LoRA 到底加在了哪里</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 原模型 -->
+      <rect x="60" y="80" width="280" height="100" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="200" y="120" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">输入 x</text>
+      <text x="200" y="145" text-anchor="middle" font-size="12" fill="#64748B">d 维向量</text>
+
+      <rect x="420" y="60" width="240" height="140" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="540" y="100" text-anchor="middle" font-size="14" font-weight="700" fill="#15803D">原始权重 W</text>
+      <text x="540" y="125" text-anchor="middle" font-size="12" fill="#64748B">d × d 矩阵</text>
+      <text x="540" y="150" text-anchor="middle" font-size="12" fill="#B91C1C" font-weight="700">冻结！不训练</text>
+      <text x="540" y="172" text-anchor="middle" font-size="12" fill="#64748B">输出 = Wx</text>
+
+      <rect x="740" y="80" width="280" height="100" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="880" y="120" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">输出 h</text>
+      <text x="880" y="145" text-anchor="middle" font-size="12" fill="#64748B">d 维向量</text>
+
+      <!-- 箭头 -->
+      <line x1="340" y1="130" x2="420" y2="130" stroke="#1E293B" stroke-width="2" marker-end="url(#arrow)"/>
+      <line x1="660" y1="130" x2="740" y2="130" stroke="#1E293B" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- LoRA 旁路 -->
+      <rect x="420" y="280" width="240" height="200" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="540" y="310" text-anchor="middle" font-size="14" font-weight="700" fill="#B45309">LoRA 旁路（可训练）</text>
+
+      <rect x="440" y="330" width="90" height="60" rx="6" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="485" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">矩阵 A</text>
+      <text x="485" y="375" text-anchor="middle" font-size="11" fill="#64748B">r × d</text>
+
+      <rect x="550" y="330" width="90" height="60" rx="6" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="595" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">矩阵 B</text>
+      <text x="595" y="375" text-anchor="middle" font-size="11" fill="#64748B">d × r</text>
+
+      <text x="540" y="425" text-anchor="middle" font-size="12" fill="#B45309">旁路输出 = B A x</text>
+      <text x="540" y="450" text-anchor="middle" font-size="12" fill="#64748B">r 远小于 d（如 r=8 vs d=4096）</text>
+
+      <!-- 旁路连接 -->
+      <path d="M 380 130 L 380 360 L 440 360" stroke="#B45309" stroke-width="2" fill="none" marker-end="url(#arrow-amber)"/>
+      <line x1="530" y1="360" x2="550" y2="360" stroke="#B45309" stroke-width="2" marker-end="url(#arrow-amber)"/>
+      <path d="M 640 360 L 690 360 L 690 130 L 740 130" stroke="#B45309" stroke-width="2" fill="none" marker-end="url(#arrow-amber)"/>
+
+      <!-- 总输出公式 -->
+      <rect x="60" y="540" width="1160" height="110" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+      <text x="80" y="575" font-size="14" font-weight="700" fill="#0F172A">总输出：</text>
+      <text x="80" y="605" font-size="16" fill="#B45309" font-weight="700">h = Wx + BAx = (W + BA) x</text>
+      <text x="80" y="635" font-size="13" fill="#64748B">W 是冻结的预训练权重，BA 是可训练的旁路；推理时可以把 BA 合并回 W，得到 W' = W + BA，零额外延迟。</text>
+
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1E293B"/>
+        </marker>
+        <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#B45309"/>
+        </marker>
+      </defs>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>原始权重 W 冻结不动，旁路加两个小矩阵 A（r×d）和 B（d×r）；总输出 = Wx + BAx；r 远小于 d，所以可训练参数极少。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 数学机制：为什么低秩分解有效</span>
+      <span class="fig-q">核心问题：<b>为什么 BA 能代替全部微调</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">数学原理：低秩适配假设</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="125" fill="#B45309" font-weight="700">假设：</text>
+        <text x="60" y="155">· 微调时，权重的变化量 ΔW 是"低秩"的</text>
+        <text x="60" y="180">· 即 ΔW 可以写成两个小矩阵的乘积：ΔW = BA</text>
+        <text x="60" y="215" fill="#B45309" font-weight="700">为什么合理：</text>
+        <text x="60" y="245">· 预训练模型已经学到了大部分知识</text>
+        <text x="60" y="270">· 微调只需要做"小调整"，不是大改</text>
+        <text x="60" y="295">· 小调整 = 低秩变化（不是满秩变化）</text>
+        <text x="60" y="335" fill="#B45309" font-weight="700">参数量对比：</text>
+        <text x="60" y="365">· 全量微调：d × d = 4096 × 4096 ≈ 1680 万</text>
+        <text x="60" y="390">· LoRA（r=8）：r×d + d×r = 2×8×4096 ≈ 6.5 万</text>
+        <text x="60" y="415">· 参数量减少：约 256 倍</text>
+        <text x="60" y="455" fill="#B45309" font-weight="700">r 的选择：</text>
+        <text x="60" y="485">· r 太小（如 1）：表达能力不够</text>
+        <text x="60" y="510">· r 太大（如 128）：接近全量微调，失去意义</text>
+        <text x="60" y="535">· 常用 r = 8 或 r = 16，效果最好</text>
+      </g>
+
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">工程细节</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="125" fill="#B45309" font-weight="700">初始化：</text>
+        <text x="670" y="155">· A 用随机高斯初始化</text>
+        <text x="670" y="180">· B 初始化为 0</text>
+        <text x="670" y="205">· 训练开始时，BA = 0，等于原始模型</text>
+        <text x="670" y="240" fill="#B45309" font-weight="700">加在哪里：</text>
+        <text x="670" y="270">· 通常加在 Attention 的 Q 和 V 矩阵上</text>
+        <text x="670" y="295">· 不是所有层都加，只加部分层</text>
+        <text x="670" y="330" fill="#B45309" font-weight="700">推理时：</text>
+        <text x="670" y="360">· 可以把 BA 合并回 W：W' = W + BA</text>
+        <text x="670" y="385">· 合并后，推理速度和原模型一样（零延迟）</text>
+        <text x="670" y="420" fill="#B45309" font-weight="700">多任务：</text>
+        <text x="670" y="450">· 一个基础模型 + 多个 LoRA 小文件</text>
+        <text x="670" y="475">· 换任务 = 换一个 100MB 的 LoRA 文件</text>
+        <text x="670" y="500">· 不需要存多份完整模型</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>微调的权重变化是低秩的，所以用两个小矩阵 BA 就能近似；r=8 时参数量减少 256 倍，效果接近全量微调。</div>
+  </div>
+
+  <!-- ============ 图 4 · 门店场景 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 落地：在可计算开店体系中的位置</span>
+      <span class="fig-q">核心问题：<b>LoRA 怎么用在你的项目里</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="1200" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">可计算开店模型中的 LoRA 应用</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="125" fill="#B91C1C" font-weight="700">场景：你有一个预训练好的位置-品牌基础模型</text>
+        <text x="60" y="155">· 基础模型：BrandEncoder + AOIAggregator（在 8000 万 POI 上预训练）</text>
+        <text x="60" y="180">· 现在要给不同品牌做 CVR 预测</text>
+        <text x="60" y="215" fill="#B91C1C" font-weight="700">如果用全量微调：</text>
+        <text x="60" y="245">· 每个品牌存一份完整模型权重</text>
+        <text x="60" y="270">· 100 个品牌 = 100 份模型，存储贵</text>
+        <text x="60" y="305" fill="#B91C1C" font-weight="700">用 LoRA 的做法：</text>
+        <text x="60" y="335">· 基础模型（BrandEncoder + AOIAggregator）冻结不动</text>
+        <text x="60" y="360">· 在 Attention 层加 LoRA 旁路（r=8）</text>
+        <text x="60" y="385">· 每个品牌训练一个 LoRA 小文件（约 100MB）</text>
+        <text x="60" y="410">· 100 个品牌 = 100 个 LoRA 文件，总共约 10GB</text>
+        <text x="60" y="445" fill="#B91C1C" font-weight="700">切换品牌时：</text>
+        <text x="60" y="475">· 加载基础模型（一次）</text>
+        <text x="60" y="500">· 加载对应品牌的 LoRA 小文件（100MB，秒级）</text>
+        <text x="60" y="525">· 推理时合并：W' = W + BA</text>
+        <text x="60" y="560" fill="#B91C1C" font-weight="700">注意：</text>
+        <text x="60" y="590">· 你之前要求 BrandEncoder/AOIAggregator/CVR 头联合训练——那是全量微调</text>
+        <text x="60" y="615">· LoRA 是另一种选择：基础模型不动，只训练旁路，适合多品牌/多区域场景</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>一个预训练基础模型 + 多个 LoRA 小文件（每个品牌一个）；切换品牌 = 换一个 100MB 文件，不用存多份完整模型。</div>
+  </div>
+
+</div>
+</body>
+</html>

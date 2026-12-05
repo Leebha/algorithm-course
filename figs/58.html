@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模糊 C 均值 FCM 聚类 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body><div class="page">
+  <div class="doc-head"><h1>模糊 C 均值 FCM 聚类 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：隶属度刻画门店对各簇的归属程度，加总为 1；它不是概率预测，也不代表成交事件的发生频率。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：样本 → 初始化 → 交替迭代 → 软归属输出</span>
+      <span class="fig-q">核心问题：<b>一组门店特征如何经过迭代，得到对各簇的程度归属</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 样本输入</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">门店特征向量：客流密度、</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">陈列面积、租售比、转化率等</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">区位/业态作为辅助维度</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">数值需先标准化去量纲</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 一组可比较距离的门店样本</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 初始化</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">指定簇数 c 与模糊系数 m</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">随机给一组隶属度矩阵 U</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">或随机初始化簇中心 V</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">隶属度需满足加总约束</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 起点不影响最终局部解方向</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 交替迭代</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">固定中心，更新隶属度 U</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">固定隶属度，更新簇中心 V</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">反复交替直到变化小于阈值</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">目标函数 J_m 逐步下降</text>
+<text x="686" y="218" font-size="13" fill="#1E293B">⇒ 收敛得到稳定软分群</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 业务输出</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">每店对各簇的归属程度</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">混合门店保留多重倾向</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">簇画像：典型区位/业态组合</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">支撑分群运营与空间策略</text>
+<text x="1006" y="218" font-size="13" fill="#1E293B">⇒ 软标签服务转化建模</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">本期在课程中的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第 56 期把硬标签改成 0~1 隶属度，第 57 期讲清程度值之间的 AND / OR / NOT 运算</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第 58 期解决「分群」问题：让一家门店按程度同时归属多个簇，而不是被硬分到唯一一类</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">后续 59-65 期再讲模糊规则系统、ANFIS、可解释网络与落地建模；本期先确定软聚类口径</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">判断标准：边界门店的多重倾向被保留，簇内相似度高，且隶属度加总为 1、取值落在 [0,1]</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店的软分群</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">业务示例：同一商圈边缘店，对「商圈高转化簇」隶属 0.55、对「社区稳健簇」隶属 0.38、对「写字楼簇」隶属 0.07</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">区位：社区店 / 写字楼店 / 商圈店；业态：标准店 / 快取店 / 精品店；簇由样本在特征空间的相似结构自然形成</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">隶属度是归属程度，同一门店对各簇分量加总为 1；它与成交概率、客流频率不是同一语义</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">本期无监督：只依据特征相似度分组，不使用转化率标签；标签用于事后校验簇画像与转化表现的关系</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">注意：软分群给出程度归属，不代表门店必然属于某一典型业态；分群结果需结合簇特征解释后再落地</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：特征 / 参数 / 隶属度与中心 / 输出 / 维护</span>
+      <span class="fig-q">核心问题：<b>各模块交付什么，哪一处口径不冻结会让分群结果不可复算</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#0F766E">模块一：特征与标准化层</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">输入：客流密度、成交转化率、陈列面积、租售比、动线位置等</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">量纲差异需统一缩放（标准化或归一化），避免大尺度特征主导距离</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">区位/业态类别先编码为可参与距离计算的数值或指示变量</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">缺失值先补齐或剔除；样本口径在版本内保持一致，便于复算</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：参数设定层</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">簇数 c：由业务可解释的群数与轮廓/分离度指标共同确定</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">模糊系数 m：m&gt;1，越大归属越分散；常用 m=2</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">距离度量：默认欧氏距离，混合类型特征需改用匹配距离</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">停止阈值：两次迭代隶属度或中心的最大变化小于 ε 即收敛</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">模块三：隶属度与中心层</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">隶属度矩阵 U：u_ik 为门店 k 属于簇 i 的程度</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">约束：每店对各簇隶属度加总为 1，且全部落在 [0,1]</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">簇中心 V：每簇在特征空间的代表点，由隶属度加权平均得到</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">U 与 V 互相决定，交替更新直至稳定</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">模块四：分群输出层</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">输出软标签：每店一列归属程度，可按最大隶属度取主簇</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">簇画像：各簇的典型区位、业态与转化水平区间</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">边界门店单列，供人工复核或进入过渡期运营策略</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">结果可接规则系统或预测模型，但程度语义不被压成硬标签</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#B91C1C">模块五：落地与口径维护</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">监控：隶属度是否整体挤在中间 0.3~0.7，或全集中到两端；簇中心是否漂移</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">口径回查：特征口径或编码变更后，历史分群需重跑复算，不可直接沿用旧 U</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">版本：簇数 c、m、距离度量与特征清单随版本冻结，变更视为新分群方案</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">记录：样本来源、标准化口径、收敛迭代次数与簇中心留档，保证可追溯</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：距离 → 隶属度更新 → 中心更新 → 收敛</span>
+      <span class="fig-q">核心问题：<b>隶属度与簇中心如何互相决定，一轮迭代内各步顺序是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算一：距离度量</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">d_ik = ‖x_k − v_i‖，门店 k 到簇 i 中心的距离</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">欧氏距离默认适用连续特征；量纲未标准化时距离会失真</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">d_ik 越小，门店与该簇越相似，归属程度倾向越高</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">同一轮迭代中，中心 V 固定，先算全部门店到各中心距离</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">计算二：隶属度更新</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">u_ik = 1 / Σ_j (d_ik / d_jk)^{2/(m−1)}</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">按到各簇距离的比值分配归属程度，距离越近权重越高</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">指数由模糊系数 m 控制：m 越大，边界越平滑、归属越分散</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">更新后按列校验：同一门店各簇隶属度加总为 1</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算三：簇中心更新</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">v_i = Σ_k (u_ik)^m · x_k / Σ_k (u_ik)^m</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">隶属度越高的门店，对簇中心的拉力越大；权重取 m 次幂</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">中心是加权平均点，不是任一真实门店；代表该簇的平均倾向</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">中心更新后回到距离计算，进入下一轮交替</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算四：收敛判定</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">比较本轮与上一轮 U（或 V）的最大变化量</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">变化量 &lt; 阈值 ε 即停止；否则继续交替更新</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">目标函数 J_m 随迭代单调下降，需关注是否陷入局部解</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">记录迭代次数与最终 J_m，便于不同参数方案对比</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">数值示意：一家门店的归属程度（m=2）</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">示例门店到三簇距离：商圈簇 0.40、社区簇 0.90、写字楼簇 1.20</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">按距离反比加权后隶属度约为：商圈 0.72、社区 0.14、写字楼 0.08（示意，归一化后加总为 1）</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">距离差距越大，主簇隶属度越突出；距离接近时隶属度分散，即典型边界门店</text>
+<text x="46" y="676" font-size="12" fill="#1E293B">同一组样本更换 m：m 增大后各簇隶属度更平均；m 减小则更接近硬分群</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与工程落地</span>
+      <span class="fig-q">核心问题：<b>目标函数、与 K-means 的退化关系、失效边界及分群留痕</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学：目标函数</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">J_m = Σ_i Σ_k (u_ik)^m · ‖x_k − v_i‖²</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">在隶属度加总为 1 的约束下最小化加权类内距离</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">m 次幂放大高隶属度样本的贡献，同时保留低隶属度的过渡</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">U 与 V 的更新式正是该目标函数在固定另一方时的极值解</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">数学：与 K-means 的关系</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">m→1 时，高隶属度被保留、低隶属度被压向 0，退化为硬 C 均值</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">K-means：每店只属一个簇；FCM：每店按程度属多个簇</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">m 越接近 1 分群越硬，m 越大归属越平滑，需按业务边界选择</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">两者都对初始中心敏感、可能落入局部最优，建议多次初始化对比</text><rect x="30" y="315" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="342" font-size="13.5" font-weight="700" fill="#B91C1C">数学：边界与失效条件</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">隶属度加总为 1 是软标签口径，不构成概率分布的独立性假设</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">簇数 c 过大易产生细碎重叠簇；m 过大则分群失去区分度</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">特征量纲未标准化、距离度量错配，会让中心与隶属度整体偏移</text>
+<text x="46" y="453" font-size="13" fill="#1E293B">FCM 为局部优化结果，稳定性需用多次初始化与不同 c 交叉验证</text><rect x="650" y="315" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="342" font-size="13.5" font-weight="700" fill="#0F766E">工程：门店软分群落地</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">软标签可作为转化率预测的分群特征，或作为规则系统前件</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">簇画像结合转化区间输出：哪类区位/业态组合更易高转化</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">边界门店进入观察名单，跟踪空间改造、陈列调整后的隶属度变化</text>
+<text x="666" y="453" font-size="13" fill="#1E293B">分群方案随特征版本冻结，重跑后再更新运营策略，避免口径漂移</text><rect x="30" y="585" width="1220" height="120" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="612" font-size="13.5" font-weight="700" fill="#B91C1C">三条落地禁忌</text>
+<text x="46" y="645" font-size="10" fill="#1E293B">把隶属度直接当作成交概率输入概率模型 → 语义错位，区间与可加性不成立</text>
+<text x="46" y="664" font-size="10" fill="#1E293B">只按最大隶属度取主簇、丢弃其余程度 → 退回硬分群，丢失边界门店的过渡信息</text>
+<text x="46" y="683" font-size="10" fill="#1E293B">特征口径变更后沿用旧簇中心与旧隶属度 → 分群与当前样本结构不再匹配</text><rect x="30" y="720" width="1220" height="30" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="747" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 59 期模糊规则系统 Mamdani 与 TSK——如何把软分群与程度条件写成可解释规则</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>卷积神经网络 CNN 直觉 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>卷积神经网络 CNN 直觉 · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 37 期。从 MLP 进入视觉领域，本期讲 CNN 为什么比全连接网络更适合图像。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：CNN 为什么比 MLP 适合图像</span>
+      <span class="fig-q">核心问题：<b>为什么直接用 MLP 处理图像效果差</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">CNN 三大设计原则：局部感受野、权值共享、池化下采样——专为图像的"局部相关、平移不变"设计。</text>
+
+      <!-- MLP处理图像的问题 -->
+      <rect x="40" y="60" width="590" height="320" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="95" font-size="14" font-weight="700" fill="#B91C1C">MLP 直接处理图像的问题</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="130">· 一张 224×224 RGB 图 = 224×224×3 = 150528 个像素</text>
+        <text x="60" y="155">· 第一个隐藏层 128 个神经元 → 权重 = 150528×128 ≈ 1900 万</text>
+        <text x="60" y="180">· 参数爆炸，容易过拟合，训练慢</text>
+        <text x="60" y="215" fill="#B45309" font-weight="700">更根本的问题：</text>
+        <text x="60" y="245">· MLP 把每个像素当独立特征，不知道"空间关系"</text>
+        <text x="60" y="270">· 左上角的像素和右下角的像素，权重是独立学的</text>
+        <text x="60" y="295">· 但图像里，相邻像素才相关（边缘、纹理）</text>
+        <text x="60" y="320">· 猫在左上角和在右下角，MLP 认为是完全不同的图</text>
+        <text x="60" y="355" fill="#B91C1C" font-weight="700">→ 没有利用图像的"局部相关"和"平移不变"特性</text>
+      </g>
+
+      <!-- CNN的解决思路 -->
+      <rect x="650" y="60" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="95" font-size="14" font-weight="700" fill="#15803D">CNN 的三大设计原则</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="130">· 局部感受野：每个神经元只看一小块区域（3×3）</text>
+        <text x="670" y="155">　→ 不看全图，只看局部边缘/纹理</text>
+        <text x="670" y="185">· 权值共享：同一个 filter 在全图滑动，用同一组权重</text>
+        <text x="670" y="210">　→ 参数从 1900 万降到几百个，且平移不变</text>
+        <text x="670" y="240">· 池化下采样：2×2 区域取最大值，缩小尺寸</text>
+        <text x="670" y="265">　→ 降维、增强鲁棒性</text>
+        <text x="670" y="305" fill="#0F766E" font-weight="700">效果：</text>
+        <text x="670" y="335">· 参数少 100 倍，训练快，不易过拟合</text>
+        <text x="670" y="360">· 猫在左上角和右下角，CNN 都能识别出来</text>
+      </g>
+
+      <!-- CNN整体架构 -->
+      <rect x="40" y="410" width="1200" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="445" font-size="14" font-weight="700" fill="#1D4ED8">CNN 整体架构（从图到分类）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="480">输入图 224×224×3</text>
+        <text x="60" y="510">→ Conv 3×3, 64 通道 → 224×224×64（提取边缘/纹理）</text>
+        <text x="60" y="540">→ MaxPool 2×2 → 112×112×64（下采样）</text>
+        <text x="60" y="570">→ Conv 3×3, 128 通道 → 112×112×128（提取局部模式）</text>
+        <text x="60" y="600">→ MaxPool 2×2 → 56×56×128</text>
+        <text x="60" y="630">→ ... 重复几层 ... → Flatten → 全连接 → 输出分类</text>
+        <text x="60" y="665" fill="#15803D" font-weight="700">→ 浅层提取边缘，中层提取纹理，深层提取物体部件，最后全连接做分类。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>MLP 处理图像参数爆炸且不懂空间关系；CNN 用局部感受野+权值共享+池化，专为图像设计。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：卷积操作直觉</span>
+      <span class="fig-q">核心问题：<b>一个 filter 在图上滑动到底在做什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 卷积直觉 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">卷积 = 一个小窗口在图上滑动，算匹配度</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">· Filter（卷积核）：一个 3×3 的小权重矩阵</text>
+        <text x="60" y="145">　比如专门检测"垂直边缘"的 filter</text>
+        <text x="60" y="175">· 滑动：这个 3×3 窗口从左上角开始，</text>
+        <text x="60" y="200">　每次右移 1 格，扫完整张图</text>
+        <text x="60" y="230">· 计算：窗口覆盖的 9 个像素 × 9 个权重，</text>
+        <text x="60" y="255">　对应相乘再求和 → 输出一个数</text>
+        <text x="60" y="285">· 窗口滑到哪里，哪里和 filter 匹配度高，输出就大</text>
+        <text x="60" y="320" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="350">· 一个 filter = 一个"特征探测器"</text>
+        <text x="60" y="375">· 有的探垂直边缘，有的探水平边缘，有的探颜色块</text>
+        <text x="60" y="400">· 一层有 64 个 filter = 64 个不同的探测器</text>
+        <text x="60" y="430">　→ 输出 64 张特征图（64 个通道）</text>
+        <text x="60" y="470" fill="#B45309" font-weight="700">权值共享：</text>
+        <text x="60" y="500">· 同一个 filter 扫全图用的是同一组 3×3=9 个权重</text>
+        <text x="60" y="525">· 不是每个位置学一组权重，是全图共享</text>
+        <text x="60" y="550">· 这就是为什么参数少，且平移不变：</text>
+        <text x="60" y="575">　图里任何地方出现垂直边缘，这个 filter 都能检测到</text>
+        <text x="60" y="610" fill="#15803D" font-weight="700">→ 卷积 = 小窗口滑动匹配，权值共享，平移不变。</text>
+      </g>
+
+      <!-- 门店场景 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">门店场景举例：门头/陈列/周边环境识别</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120">· 拍一张门店门头照片，输入 CNN</text>
+        <text x="670" y="150">· 浅层 filter：检测边缘、颜色块</text>
+        <text x="670" y="180">　→ 招牌边界、玻璃反光、门框线条</text>
+        <text x="670" y="210">· 中层 filter：检测局部纹理</text>
+        <text x="670" y="235">　→ 灯箱结构、橱窗布局、门头材质</text>
+        <text x="670" y="265">· 深层 filter：检测整体模式</text>
+        <text x="670" y="290">　→ "这是星巴克门头"、"这是便利店门头"</text>
+        <text x="670" y="330" fill="#B45309" font-weight="700">为什么有用：</text>
+        <text x="670" y="360">· 门头风格、陈列档次 → 推断店型定位</text>
+        <text x="670" y="385">· 周边街景 → 推断商圈成熟度、人流量</text>
+        <text x="670" y="410">· 这些图像特征可以喂给 CVR 预测模型</text>
+        <text x="670" y="445" fill="#B45309" font-weight="700">平移不变的价值：</text>
+        <text x="670" y="475">· 招牌在照片左边还是右边，CNN 都能识别</text>
+        <text x="670" y="500">· 不用因为招牌位置变了就重新学</text>
+        <text x="670" y="535" fill="#B91C1C" font-weight="700">注意：</text>
+        <text x="670" y="565">· CNN 不是万能——表格数据（客流、距离）还是 GBDT/MLP 强</text>
+        <text x="670" y="590">· CNN 只处理图像/视频/二维空间结构的数据</text>
+        <text x="670" y="620" fill="#15803D" font-weight="700">→ 图像特征 + 表格特征融合，是零售视觉 AI 的标配。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>卷积 = 小窗口滑动匹配图像局部模式；权值共享带来平移不变性和参数效率。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：池化与通道数变化</span>
+      <span class="fig-q">核心问题：<b>为什么卷积之后要池化，尺寸怎么变</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 池化 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">池化（Pooling）：下采样</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="120">· Max Pooling：2×2 窗口，取最大值</text>
+        <text x="60" y="145">· 224×224 → 112×112，尺寸减半</text>
+        <text x="60" y="180" fill="#B45309" font-weight="700">为什么要池化：</text>
+        <text x="60" y="210">· 降维：减少计算量和参数量</text>
+        <text x="60" y="235">· 增强鲁棒性：微小的位置偏移不影响输出</text>
+        <text x="60" y="260">　（边缘偏 1 格，Max Pooling 还是取到那个最大值）</text>
+        <text x="60" y="290">· 扩大感受野：两层 3×3 卷积 + 一次池化，</text>
+        <text x="60" y="315">　等效于看更大的区域</text>
+        <text x="60" y="355" fill="#B45309" font-weight="700">常用配置：</text>
+        <text x="60" y="385">· kernel_size=2, stride=2（最常用）</text>
+        <text x="60" y="410">· Max Pooling 比 Average Pooling 常用</text>
+        <text x="60" y="435">· 现代 CNN（ResNet）有时用 stride=2 的卷积代替池化</text>
+        <text x="60" y="475" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="505">· 门头照片里，招牌上的字偏左偏右一点</text>
+        <text x="60" y="530">· Max Pooling 不影响"这是星巴克"的判断</text>
+        <text x="60" y="555">· 模型不纠结精确像素位置，只关注有没有那个特征</text>
+        <text x="60" y="595" fill="#15803D" font-weight="700">→ 池化 = 降维 + 增强位置鲁棒性。</text>
+      </g>
+
+      <!-- 通道数变化 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">尺寸和通道数怎么变</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120" font-family="Cambria,serif">输入：224 × 224 × 3（RGB 图）</text>
+        <text x="670" y="155" font-family="Cambria,serif">Conv 3×3, 64 filters → 224 × 224 × 64</text>
+        <text x="670" y="185" font-family="Cambria,serif">MaxPool 2×2 → 112 × 112 × 64</text>
+        <text x="670" y="215" font-family="Cambria,serif">Conv 3×3, 128 filters → 112 × 112 × 128</text>
+        <text x="670" y="245" font-family="Cambria,serif">MaxPool 2×2 → 56 × 56 × 128</text>
+        <text x="670" y="275" font-family="Cambria,serif">Conv 3×3, 256 filters → 56 × 56 × 256</text>
+        <text x="670" y="305" font-family="Cambria,serif">MaxPool 2×2 → 28 × 28 × 256</text>
+        <text x="670" y="345" fill="#B45309" font-weight="700">规律：</text>
+        <text x="670" y="375">· 卷积：尺寸不变（padding=1），通道数 = filter 数量</text>
+        <text x="670" y="400">· 池化：尺寸减半，通道数不变</text>
+        <text x="670" y="425">· 越深：空间尺寸越小，通道数越多</text>
+        <text x="670" y="450">　→ 浅层：大尺寸少通道（抓局部细节）</text>
+        <text x="670" y="475">　→ 深层：小尺寸多通道（抓高级语义）</text>
+        <text x="670" y="515" fill="#B91C1C" font-weight="700">Flatten：</text>
+        <text x="670" y="545">· 最后把 28×28×256 = 200704 个数拉平成一维向量</text>
+        <text x="670" y="570">· 接全连接层做分类/回归</text>
+        <text x="670" y="605" fill="#15803D" font-weight="700">→ 空间尺寸逐层缩小，通道数逐层增加；</text>
+        <text x="670" y="630" fill="#15803D" font-weight="700">　细节→语义，是 CNN 的标准模式。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>池化降维并增强位置鲁棒性；越深空间越小、通道越多，从细节走向语义。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：CNN vs MLP 参数量对比与选型</span>
+      <span class="fig-q">核心问题：<b>CNN 到底比 MLP 省多少参数，什么时候该用</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 参数量对比 -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">参数量对比（224×224 RGB 图 → 128 维特征）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125">· MLP：150528 → 128 全连接</text>
+        <text x="60" y="150">　权重 = 150528 × 128 ≈ 1927 万</text>
+        <text x="60" y="190">· CNN：3×3 卷积, 64 filters</text>
+        <text x="60" y="215">　权重 = 3×3×3 × 64 = 1728</text>
+        <text x="60" y="245">· 再一层 3×3 卷积, 128 filters</text>
+        <text x="60" y="270">　权重 = 3×3×64 × 128 = 73728</text>
+        <text x="60" y="305" fill="#15803D" font-weight="700">→ CNN 参数量是 MLP 的 1/100 ~ 1/1000</text>
+        <text x="60" y="335" fill="#B45309" font-weight="700">原因：权值共享——同一个 filter 扫全图只用一组权重。</text>
+      </g>
+
+      <!-- 选型 -->
+      <rect x="650" y="50" width="590" height="320" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">什么时候用 CNN</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="125">✅ 适合：</text>
+        <text x="670" y="155">· 图像、视频、二维空间结构数据</text>
+        <text x="670" y="180">· 有明显局部相关性（相邻像素相关）</text>
+        <text x="670" y="205">· 需要平移不变性</text>
+        <text x="670" y="245" fill="#B91C1C" font-weight="700">❌ 不适合：</text>
+        <text x="670" y="275">· 表格数据（客流、距离、品牌ID）→ GBDT/MLP</text>
+        <text x="670" y="300">· 序列数据（时间序列、文本）→ RNN/Transformer</text>
+        <text x="670" y="325">· 图结构数据（门店-品牌图）→ GCN/GAT</text>
+      </g>
+
+      <!-- 门店落地 -->
+      <rect x="40" y="400" width="1200" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#15803D">门店 CVR 模型中 CNN 的位置</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="470">· 主模型还是 GBDT/MLP/GNN（处理表格和图数据）</text>
+        <text x="60" y="500">· CNN 作为"图像特征提取器"：门头照片、街景照片 → 提取 128 维视觉特征</text>
+        <text x="60" y="530">· 视觉特征和表格特征（客流、距离、品牌Embedding）拼接 → 一起喂给 CVR 预测头</text>
+        <text x="60" y="565" fill="#B45309" font-weight="700">典型架构：</text>
+        <text x="60" y="595">　门店照片 → ResNet（预训练）→ 128 维视觉向量</text>
+        <text x="60" y="620">　表格特征 + 图 Embedding + 视觉向量 → Concat → MLP → CVR 预测</text>
+        <text x="60" y="655" fill="#15803D" font-weight="700">→ CNN 不是 CVR 预测的主力，但能提取人眼容易漏的视觉信号（门头档次、周边环境）。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>CNN 参数量比 MLP 小 100 倍；只适合图像/二维数据；在 CVR 模型里做视觉特征提取器。</div>
+  </div>
+
+</div>
+</body>
+</html>

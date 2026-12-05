@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepWalk · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  code,pre{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>DeepWalk · C4 分层技术图解</h1>
+    <p>论文：Perozzi, Al-Rfou &amp; Skiena, "DeepWalk: Online Learning of Social Representations", KDD 2014。
+    四图递进：整体架构 → 核心模块 → 内部计算与数学机制 → 伪代码与实现细节。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构与全流程数据流</span>
+      <span class="fig-q">核心问题：<b>DeepWalk 如何把图变成向量</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="d1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">核心映射：节点共现 ≈ 词共现（Node co-occurrence ≈ Word co-occurrence）</text>
+
+      <!-- 输入 -->
+      <rect x="40" y="70" width="230" height="230" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="100" font-size="14.5" font-weight="700" fill="#334155">输入：图 G=(V,E)</text>
+      <text x="58" y="130" font-size="12.5" fill="#475569">· 节点集 V（门店/品牌）</text>
+      <text x="58" y="154" font-size="12.5" fill="#475569">· 边集 E（共存/竞争）</text>
+      <text x="58" y="184" font-size="12.5" fill="#475569">· 超参：窗口 w</text>
+      <text x="58" y="208" font-size="12.5" fill="#475569">· 嵌入维 d</text>
+      <text x="58" y="232" font-size="12.5" fill="#475569">· 每节点游走 γ 次</text>
+      <text x="58" y="256" font-size="12.5" fill="#475569">· 游走长度 t</text>
+
+      <!-- 模块 2 -->
+      <rect x="340" y="70" width="250" height="230" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="358" y="100" font-size="14.5" font-weight="700" fill="#0F766E">① 截断随机游走</text>
+      <text x="358" y="132" font-size="12.5" fill="#134E4A">从每个节点出发 γ 次</text>
+      <text x="358" y="156" font-size="12.5" fill="#134E4A">每次走 t 步，等概率选邻居</text>
+      <text x="358" y="186" font-size="12.5" fill="#134E4A">产出：节点序列集合</text>
+      <text x="358" y="216" font-size="12.5" font-weight="700" fill="#B45309">「句子」= 一条游走序列</text>
+      <text x="358" y="244" font-size="12" fill="#64748B">类比：词序 → 节点序</text>
+
+      <!-- 模块 3 -->
+      <rect x="660" y="70" width="250" height="230" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="678" y="100" font-size="14.5" font-weight="700" fill="#0F766E">② Skip-gram 训练</text>
+      <text x="678" y="132" font-size="12.5" fill="#134E4A">窗口 w 内预测上下文节点</text>
+      <text x="678" y="156" font-size="12.5" fill="#134E4A">最大化共现概率</text>
+      <text x="678" y="186" font-size="12.5" fill="#134E4A">SGD 更新嵌入矩阵 Φ</text>
+      <text x="678" y="216" font-size="12.5" font-weight="700" fill="#B45309">类比：Word2Vec 的 Skip-gram</text>
+      <text x="678" y="244" font-size="12" fill="#64748B">词向量 → 节点向量</text>
+
+      <!-- 模块 4 -->
+      <rect x="980" y="70" width="260" height="230" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="998" y="100" font-size="14.5" font-weight="700" fill="#15803D">③ 输出：节点嵌入</text>
+      <text x="998" y="132" font-size="12.5" fill="#166534">Φ: V → R^d，每节点一个向量</text>
+      <text x="998" y="156" font-size="12.5" fill="#166534">结构相近 → 向量相近</text>
+      <text x="998" y="190" font-size="12.5" fill="#166534">下游：链路预测、节点分类</text>
+      <text x="998" y="214" font-size="12.5" fill="#166534">聚类、GNN 特征输入</text>
+
+      <!-- 数据流箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M270,185 L340,185" marker-end="url(#d1)"/>
+        <path d="M590,185 L660,185" marker-end="url(#d1)"/>
+        <path d="M910,185 L980,185" marker-end="url(#d1)"/>
+      </g>
+
+      <!-- 类比表 -->
+      <rect x="40" y="330" width="1200" height="250" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="362" font-size="14.5" font-weight="700" fill="#B45309">DeepWalk 与 Word2Vec（Skip-gram）的对应关系</text>
+      <line x1="58" y1="372" x2="1222" y2="372" stroke="#FDE68A"/>
+      <g font-size="13" fill="#92400E">
+        <text x="70" y="402" font-weight="700">概念</text><text x="330" y="402" font-weight="700">自然语言（Word2Vec）</text><text x="760" y="402" font-weight="700">图（DeepWalk）</text>
+        <line x1="70" y1="412" x2="1210" y2="412" stroke="#FDE68A"/>
+        <text x="70" y="440">基本单元</text><text x="330" y="440">词 word</text><text x="760" y="440">节点 vertex</text>
+        <text x="70" y="470">语料</text><text x="330" y="470">句子集合</text><text x="760" y="470">随机游走序列集合</text>
+        <text x="70" y="500">上下文</text><text x="330" y="500">窗口内相邻词</text><text x="760" y="500">游走窗口内相邻节点</text>
+        <text x="70" y="530">目标</text><text x="330" y="530">词嵌入 Φ: 词 → R^d</text><text x="760" y="530">节点嵌入 Φ: V → R^d</text>
+        <text x="70" y="560" fill="#64748B">数据来源</text><text x="330" y="560" fill="#64748B">文本语料（天然序列）</text><text x="760" y="560" fill="#64748B">图结构（需游走生成序列）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>DeepWalk 的创新是把图结构采样成「节点句子」，再复用 Word2Vec 训练词向量的方式学习节点向量；「节点共现 ≈ 词共现」是全篇核心思想。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：截断随机游走与 Skip-gram</span>
+      <span class="fig-q">核心问题：<b>两个核心模块各自做什么、输入输出是什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 左：随机游走 -->
+      <g>
+        <rect x="40" y="50" width="580" height="620" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="82" font-size="15" font-weight="700" fill="#334155">模块①：截断随机游走（Truncated Random Walk）</text>
+        <!-- 示例图 -->
+        <circle cx="150" cy="190" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="150" y="196" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">A</text>
+        <circle cx="290" cy="130" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="290" y="136" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">B</text>
+        <circle cx="290" cy="280" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="290" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">C</text>
+        <circle cx="430" cy="190" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="430" y="196" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">D</text>
+        <circle cx="500" cy="320" r="26" fill="#FEF2F2" stroke="#B91C1C" stroke-width="2.5"/>
+        <text x="500" y="326" text-anchor="middle" font-size="13" font-weight="700" fill="#B91C1C">E</text>
+        <g stroke="#64748B" stroke-width="2">
+          <line x1="172" y1="178" x2="268" y2="142"/>
+          <line x1="172" y1="202" x2="268" y2="268"/>
+          <line x1="310" y1="152" x2="410" y2="180"/>
+          <line x1="310" y1="260" x2="410" y2="205"/>
+          <line x1="430" y1="215" x2="492" y2="302"/>
+          <line x1="150" y1="216" x2="486" y2="310"/>
+        </g>
+        <text x="58" y="380" font-size="13" fill="#475569">游走示例（从 A 出发，t=4）：</text>
+        <g font-size="13">
+          <rect x="58" y="396" width="420" height="46" rx="8" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+          <text x="76" y="425" fill="#0F766E" font-weight="700">A → C → D → E</text>
+        </g>
+        <text x="58" y="486" font-size="12.5" fill="#475569">转移概率（等概率选邻居）：</text>
+        <text x="58" y="516" font-size="13.5" font-weight="700" fill="#B45309">P(x | v) = 1/deg(v)，若 (v,x)∈E；否则 0</text>
+        <text x="58" y="548" font-size="12.5" fill="#64748B">无偏游走：不偏向度大或度小的节点</text>
+        <text x="58" y="572" font-size="12.5" fill="#64748B">每节点 γ 次、每次 t 步 → |V|×γ 条序列</text>
+        <text x="58" y="602" font-size="12.5" fill="#64748B">随机打乱节点顺序后逐节点游走（增量学习）</text>
+        <text x="58" y="632" font-size="12.5" fill="#64748B">示例图为演示用示意数据</text>
+      </g>
+
+      <!-- 右：Skip-gram -->
+      <g>
+        <rect x="660" y="50" width="580" height="620" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="678" y="82" font-size="15" font-weight="700" fill="#334155">模块②：Skip-gram + 层次 Softmax</text>
+        <!-- 滑窗示意 -->
+        <g font-size="12.5">
+          <rect x="678" y="110" width="80" height="52" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+          <text x="718" y="134" text-anchor="middle" fill="#1E3A8A">A</text>
+          <text x="718" y="152" text-anchor="middle" fill="#64748B" font-size="11">窗口外</text>
+          <rect x="770" y="110" width="80" height="52" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+          <text x="810" y="134" text-anchor="middle" fill="#B91C1C">C</text>
+          <text x="810" y="152" text-anchor="middle" fill="#991B1B" font-size="11">上下文</text>
+          <rect x="862" y="110" width="80" height="52" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+          <text x="902" y="134" text-anchor="middle" fill="#15803D">D</text>
+          <text x="902" y="152" text-anchor="middle" fill="#166534" font-size="11">中心节点</text>
+          <rect x="954" y="110" width="80" height="52" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+          <text x="994" y="134" text-anchor="middle" fill="#B91C1C">E</text>
+          <text x="994" y="152" text-anchor="middle" fill="#991B1B" font-size="11">上下文</text>
+          <rect x="1046" y="110" width="80" height="52" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+          <text x="1086" y="134" text-anchor="middle" fill="#1E3A8A">B</text>
+          <text x="1086" y="152" text-anchor="middle" fill="#64748B" font-size="11">窗口外</text>
+        </g>
+        <text x="678" y="200" font-size="13" fill="#475569">目标：给定中心节点 D，最大化窗口内上下文 {C, E} 的共现概率（w=1）</text>
+
+        <text x="678" y="240" font-size="13.5" font-weight="700" fill="#B45309">目标函数（单窗口）：</text>
+        <rect x="678" y="256" width="540" height="52" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="696" y="286" font-size="13.5" font-weight="700" fill="#92400E">minimize  −log P({u_{j−w},…,u_{j+w}} ＼ u_j | Φ(u_j))</text>
+        <text x="678" y="340" font-size="12.5" fill="#475569">逐节点对求和 → 用 SGD 更新嵌入矩阵 Φ</text>
+        <text x="678" y="368" font-size="12.5" fill="#475569">为加速，用层次 Softmax（Huffman 树）分解全词表归一化：</text>
+        <rect x="678" y="384" width="540" height="52" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+        <text x="696" y="414" font-size="13.5" font-weight="700" fill="#991B1B">P(u_k|Φ(v_j)) = Π_{l=1}^{⌈log₂|V|⌉} P(b_l | Φ(v_j))</text>
+        <text x="678" y="470" font-size="12.5" fill="#64748B">b_l：Huffman 树上从根到节点 u_k 路径上的第 l 个内节点</text>
+        <text x="678" y="494" font-size="12.5" fill="#64748B">每步是二分类（sigmoid），复杂度由 O(|V|) 降为 O(log|V|)</text>
+
+        <rect x="678" y="520" width="540" height="120" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="696" y="550" font-size="13.5" font-weight="700" fill="#15803D">更新规则（SGD）</text>
+        <text x="696" y="578" font-size="13" font-weight="700" fill="#B45309">Φ = Φ − η · ∂J / ∂Φ</text>
+        <text x="696" y="604" font-size="12.5" fill="#166534">Φ 即 |V|×d 的嵌入矩阵，每行是一个节点的 d 维向量</text>
+        <text x="696" y="628" font-size="12.5" fill="#166534">训练完 Φ 直接作为节点表示输出</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>随机游走模块把图转成序列（输入：图 → 输出：节点序列）；Skip-gram 模块从序列学嵌入（输入：序列 → 输出：Φ∈R^(|V|×d)）；层次 Softmax 是训练加速的关键。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算与数值示例 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：数值示例与数学机制</span>
+      <span class="fig-q">核心问题：<b>一次梯度更新具体怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：中心节点 D，上下文 {C, E}，嵌入维 d=2，学习率 η=0.05（演示用示意数据）</text>
+
+      <!-- 左：示例矩阵 -->
+      <g>
+        <rect x="40" y="60" width="560" height="330" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="92" font-size="14.5" font-weight="700" fill="#334155">嵌入矩阵 Φ ∈ R^(5×2)（初始化示意）</text>
+        <g font-size="13" fill="#475569" text-anchor="middle">
+          <text x="160" y="128">维度 1</text><text x="280" y="128">维度 2</text>
+          <line x1="100" y1="138" x2="340" y2="138" stroke="#CBD5E1"/>
+          <text x="100" y="168">A</text><text x="160" y="168">0.30</text><text x="280" y="168">0.10</text>
+          <text x="100" y="198">B</text><text x="160" y="198">0.25</text><text x="280" y="198">0.05</text>
+          <text x="100" y="228">C</text><text x="160" y="228">0.40</text><text x="280" y="228">0.20</text>
+          <text x="100" y="258">D</text><text x="160" y="258" fill="#15803D" font-weight="700">0.50</text><text x="280" y="258" fill="#15803D" font-weight="700">0.30</text>
+          <text x="100" y="288">E</text><text x="160" y="288">0.45</text><text x="280" y="288">0.25</text>
+        </g>
+        <line x1="100" y1="300" x2="340" y2="300" stroke="#CBD5E1"/>
+        <text x="58" y="330" font-size="12.5" fill="#64748B">每行 = 节点的 d 维向量；D 行用绿色标出</text>
+        <text x="58" y="356" font-size="12.5" fill="#64748B">负例抽样/层次 softmax 的树路径在此省略</text>
+
+        <rect x="40" y="410" width="560" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="58" y="442" font-size="14" font-weight="700" fill="#0F766E">训练数据：游走序列</text>
+        <text x="58" y="474" font-size="13" fill="#134E4A">序列1：A → C → D → E（t=4）</text>
+        <text x="58" y="502" font-size="13" fill="#134E4A">窗口 w=1 时，(中心, 上下文) 对：</text>
+        <text x="58" y="532" font-size="13" fill="#134E4A">(C,D)、(D,C)、(D,E)、(E,D)、…</text>
+        <text x="58" y="562" font-size="12.5" fill="#64748B">每条序列逐窗口生成节点对，供 Skip-gram 训练</text>
+      </g>
+
+      <!-- 右：单步更新 -->
+      <g>
+        <rect x="640" y="60" width="600" height="330" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="658" y="92" font-size="14.5" font-weight="700" fill="#B45309">单步梯度更新的四要素</text>
+        <text x="658" y="128" font-size="13" fill="#92400E">① 相似度：s = Φ(D)·Φ(u_k)（内积）</text>
+        <text x="658" y="156" font-size="13" fill="#92400E">   例：s(D,C)=0.5×0.4+0.3×0.2=0.26</text>
+        <text x="658" y="190" font-size="13" fill="#92400E">② 概率：P(u_k|D) = σ(s)（sigmoid，二分类）</text>
+        <text x="658" y="218" font-size="13" fill="#92400E">   例：σ(0.26) ≈ 0.565</text>
+        <text x="658" y="252" font-size="13" fill="#92400E">③ 误差：δ = P − 标签（正例标签=1，负例=0）</text>
+        <text x="658" y="280" font-size="13" fill="#92400E">   例：正例 δ = 0.565 − 1 = −0.435</text>
+        <text x="658" y="314" font-size="13" fill="#92400E">④ 更新：Φ(v) += η·δ·Φ(u_k)；Φ(u_k) += η·δ·Φ(v)</text>
+        <text x="658" y="342" font-size="12" fill="#92400E">   例：Φ(D) 沿 Φ(C)=(0.4,0.2) 方向拉近</text>
+
+        <rect x="640" y="410" width="600" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="658" y="442" font-size="14.5" font-weight="700" fill="#15803D">效果：结构相近 → 向量相近</text>
+        <text x="658" y="474" font-size="13" fill="#166534">D 与 C、E 常共同出现在游走窗口 → 向量被拉近</text>
+        <text x="658" y="502" font-size="13" fill="#166534">A 与 B 与 D 距离远 → 向量保持远离</text>
+        <text x="658" y="530" font-size="13" fill="#166534">训练完成后：cos(Φ(D),Φ(C)) &gt; cos(Φ(D),Φ(A))</text>
+        <text x="658" y="562" font-size="12.5" fill="#64748B">嵌入质量用链路预测/节点分类的下游任务验证</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>数值示例（演示数据）展示一次更新：内积→sigmoid→误差→拉近正例向量；多次 SGD 迭代后结构相似节点在向量空间聚集。</div>
+  </div>
+
+  <!-- ============ 图 4 · 伪代码与实现细节 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 实现细节：论文伪代码、复杂度与局限</span>
+      <span class="fig-q">核心问题：<b>算法怎么落地、代价多少、有什么坑</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 伪代码 -->
+      <g>
+        <rect x="40" y="50" width="560" height="430" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
+        <text x="58" y="86" font-size="14" font-weight="700" fill="#93C5FD">DeepWalk（Perozzi et al., KDD 2014, Algorithm 1）</text>
+        <text x="58" y="122" font-size="12.5" fill="#E2E8F0">输入：图 G(V,E)；窗口 w；嵌入维 d；</text>
+        <text x="58" y="146" font-size="12.5" fill="#E2E8F0">      每节点游走 γ 次；游走长度 t</text>
+        <text x="58" y="176" font-size="12.5" fill="#E2E8F0">输出：节点表示矩阵 Φ ∈ R^(|V|×d)</text>
+        <text x="58" y="214" font-size="12.5" fill="#E2E8F0">1:  用节点频率建 Huffman 树（层次 Softmax）</text>
+        <text x="58" y="242" font-size="12.5" fill="#E2E8F0">2:  初始化 Φ</text>
+        <text x="58" y="276" font-size="12.5" fill="#E2E8F0">3:  for i = 1 … γ do</text>
+        <text x="78" y="304" font-size="12.5" fill="#E2E8F0">4:    O ← 随机打乱的 V</text>
+        <text x="78" y="332" font-size="12.5" fill="#E2E8F0">5:    for v ∈ O do</text>
+        <text x="98" y="360" font-size="12.5" fill="#E2E8F0">6:      W_v ← RandomWalk(G, v, t)</text>
+        <text x="98" y="388" font-size="12.5" fill="#E2E8F0">7:      SkipGram(Φ, W_v, w)</text>
+        <text x="58" y="424" font-size="12.5" fill="#E2E8F0">8:  return Φ</text>
+        <text x="58" y="458" font-size="11.5" fill="#64748B">RandomWalk：每步等概率选邻居；SkipGram：窗口内逐对更新</text>
+      </g>
+
+      <!-- 复杂度与超参 -->
+      <g>
+        <rect x="640" y="50" width="600" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="658" y="82" font-size="14.5" font-weight="700" fill="#0F766E">复杂度</text>
+        <text x="658" y="114" font-size="13" fill="#134E4A">整体：O(|E| · γ · t · w)</text>
+        <text x="658" y="142" font-size="13" fill="#134E4A">|E| 边数主导（每边被游走覆盖多次）</text>
+        <text x="658" y="170" font-size="13" fill="#134E4A">在线/增量：无需预计算全图结构</text>
+        <text x="658" y="198" font-size="12.5" fill="#64748B">论文实验：d=128 时在百万节点级图上可行</text>
+
+        <rect x="640" y="270" width="600" height="210" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="658" y="302" font-size="14.5" font-weight="700" fill="#B45309">超参数建议（论文默认）</text>
+        <g font-size="13" fill="#92400E">
+          <text x="658" y="332">· 嵌入维 d：典型 64–128</text>
+          <text x="658" y="358">· 游走长度 t：40（论文实验常用）</text>
+          <text x="658" y="384">· 每节点游走次数 γ：10（论文实验常用）</text>
+          <text x="658" y="410">· 窗口 w：10（论文实验常用）</text>
+          <text x="658" y="436">· 无监督：无需标签，图结构即监督信号</text>
+        </g>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="640" y="500" width="600" height="170" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="658" y="532" font-size="14.5" font-weight="700" fill="#B91C1C">局限与后续演进</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="658" y="562">· 纯结构：无法利用节点属性（面积、租金）</text>
+        <text x="658" y="588">· 无偏游走：未控制 DFS/BFS 采样偏好</text>
+        <text x="658" y="614">· 只刻画局部邻域，全局结构信息弱</text>
+        <text x="658" y="640">· 演进：Node2Vec（有偏游走）→ LINE → GNN 系列</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>伪代码忠实对应论文 Algorithm 1；复杂度由边数主导、可增量训练；局限是纯结构、无偏采样——Node2Vec 正是针对后两点改进。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>DeepWalk = 随机游走采样（图→序列）+ Skip-gram（序列→向量）；「节点共现≈词共现」；复杂度 O(|E|·γ·t·w)、无监督、可扩展；局限纯结构与无偏采样，为 Node2Vec 留下改进空间。
+  </div>
+
+</div>
+</body>
+</html>

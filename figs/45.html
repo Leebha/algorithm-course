@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对比学习 Contrastive Learning / SimCLR · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .doc-head .finale{color:var(--green);font-weight:700;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>对比学习 Contrastive Learning / SimCLR · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 45 期（收官）。让相似的样本在向量空间中靠近，不相似的样本远离——不需要人工标注的自监督表示学习。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。<span class="finale">🎉 第二阶段 15 期全部完成。</span></p>
+  </div>
+
+  <!-- ============ 图 1 · 整体范式 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体范式：正样本拉近，负样本推远</span>
+      <span class="fig-q">核心问题：<b>对比学习到底在对比什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 概念说明 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">对比学习的核心思想</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="125" fill="#B45309" font-weight="700">目标：学一个好的 Embedding 空间</text>
+        <text x="60" y="155">· 相似的样本 → 向量靠近（余弦相似度高）</text>
+        <text x="60" y="180">· 不相似的样本 → 向量远离（余弦相似度低）</text>
+        <text x="60" y="220" fill="#B45309" font-weight="700">关键：怎么知道谁相似？</text>
+        <text x="60" y="250">· 不需要人工标注！</text>
+        <text x="60" y="275">· 用"数据增强"自动造正样本对</text>
+        <text x="60" y="300">· 同一张图的两个增强版本 = 正样本对</text>
+        <text x="60" y="325">· 不同图 = 负样本对</text>
+        <text x="60" y="365" fill="#B45309" font-weight="700">举例（图片）：</text>
+        <text x="60" y="395">· 原图：一只猫</text>
+        <text x="60" y="420">· 增强1：旋转 + 裁剪 → 正样本1</text>
+        <text x="60" y="445">· 增强2：颜色抖动 + 模糊 → 正样本2</text>
+        <text x="60" y="470">· 这两个增强版本应该在向量空间靠近</text>
+        <text x="60" y="500">· 另一只狗的图 → 应该远离这只猫</text>
+        <text x="60" y="540" fill="#15803D" font-weight="700">→ 学完后，Embedding 自动按"语义"聚类。</text>
+      </g>
+
+      <!-- Embedding 空间示意 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">训练后的 Embedding 空间</text>
+
+      <!-- 2D散点示意 -->
+      <g transform="translate(690,120)">
+        <!-- 猫簇 -->
+        <circle cx="80" cy="80" r="12" fill="#15803D" opacity="0.6"/>
+        <circle cx="110" cy="60" r="10" fill="#15803D" opacity="0.6"/>
+        <circle cx="95" cy="105" r="9" fill="#15803D" opacity="0.6"/>
+        <text x="130" y="85" font-size="13" fill="#15803D" font-weight="700">猫簇</text>
+
+        <!-- 狗簇 -->
+        <circle cx="350" cy="200" r="12" fill="#B45309" opacity="0.6"/>
+        <circle cx="380" cy="180" r="10" fill="#B45309" opacity="0.6"/>
+        <circle cx="365" cy="225" r="9" fill="#B45309" opacity="0.6"/>
+        <text x="400" y="205" font-size="13" fill="#B45309" font-weight="700">狗簇</text>
+
+        <!-- 鸟簇 -->
+        <circle cx="150" cy="280" r="11" fill="#1D4ED8" opacity="0.6"/>
+        <circle cx="180" cy="260" r="9" fill="#1D4ED8" opacity="0.6"/>
+        <text x="200" y="285" font-size="13" fill="#1D4ED8" font-weight="700">鸟簇</text>
+
+        <!-- 坐标轴 -->
+        <line x1="0" y1="350" x2="500" y2="350" stroke="#CBD5E1" stroke-width="1"/>
+        <line x1="0" y1="0" x2="0" y2="350" stroke="#CBD5E1" stroke-width="1"/>
+        <text x="250" y="375" text-anchor="middle" font-size="12" fill="#64748B">Embedding 空间（2D投影示意）</text>
+      </g>
+
+      <g font-size="13" fill="#166534">
+        <text x="690" y="530" fill="#B45309" font-weight="700">关键效果：</text>
+        <text x="690" y="560">· 不需要人工标签，自动按语义聚类</text>
+        <text x="690" y="585">· 同一个物体的不同视图 → 自动靠近</text>
+        <text x="690" y="610">· 不同物体 → 自动远离</text>
+        <text x="690" y="640" fill="#15803D" font-weight="700">→ 这就是自监督学习：自己造标签。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>对比学习不需要人工标注——用数据增强自动造正样本对（同一张图的两个增强版本），训练后相似样本在向量空间自动聚类。</div>
+  </div>
+
+  <!-- ============ 图 2 · SimCLR 框架 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：SimCLR 框架</span>
+      <span class="fig-q">核心问题：<b>SimCLR 具体怎么跑</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 原始图片 -->
+      <rect x="60" y="280" width="120" height="100" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+      <text x="120" y="325" text-anchor="middle" font-size="13" fill="#64748B">原始图片 x</text>
+      <text x="120" y="350" text-anchor="middle" font-size="12" fill="#94A3B8">一张猫的图</text>
+
+      <!-- 两个增强 -->
+      <rect x="260" y="150" width="140" height="80" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="330" y="185" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">增强 t(·)</text>
+      <text x="330" y="210" text-anchor="middle" font-size="11" fill="#64748B">裁剪+颜色抖动</text>
+
+      <rect x="260" y="430" width="140" height="80" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="330" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">增强 t'(·)</text>
+      <text x="330" y="490" text-anchor="middle" font-size="11" fill="#64748B">旋转+模糊</text>
+
+      <line x1="180" y1="310" x2="260" y2="190" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="180" y1="350" x2="260" y2="470" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- 编码器 -->
+      <rect x="480" y="150" width="160" height="80" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="560" y="185" text-anchor="middle" font-size="13" font-weight="700" fill="#0F766E">编码器 f(·)</text>
+      <text x="560" y="210" text-anchor="middle" font-size="11" fill="#64748B">ResNet / Transformer</text>
+
+      <rect x="480" y="430" width="160" height="80" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="560" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#0F766E">编码器 f(·)</text>
+      <text x="560" y="490" text-anchor="middle" font-size="11" fill="#64748B">（共享权重）</text>
+
+      <line x1="400" y1="190" x2="480" y2="190" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="400" y1="470" x2="480" y2="470" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- 投影头 -->
+      <rect x="720" y="150" width="140" height="80" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="790" y="185" text-anchor="middle" font-size="13" font-weight="700" fill="#B45309">投影头 g(·)</text>
+      <text x="790" y="210" text-anchor="middle" font-size="11" fill="#64748B">2层 MLP</text>
+
+      <rect x="720" y="430" width="140" height="80" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="790" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#B45309">投影头 g(·)</text>
+      <text x="790" y="490" text-anchor="middle" font-size="11" fill="#64748B">（共享权重）</text>
+
+      <line x1="640" y1="190" x2="720" y2="190" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="640" y1="470" x2="720" y2="470" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- 损失 -->
+      <rect x="940" y="250" width="200" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="1040" y="285" text-anchor="middle" font-size="13" font-weight="700" fill="#B91C1C">对比损失</text>
+      <text x="1040" y="310" text-anchor="middle" font-size="12" fill="#64748B">NT-Xent</text>
+      <text x="1040" y="335" text-anchor="middle" font-size="11" fill="#B45309">正样本对相似度↑</text>
+      <text x="1040" y="355" text-anchor="middle" font-size="11" fill="#B91C1C">负样本对相似度↓</text>
+
+      <line x1="860" y1="190" x2="940" y2="280" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="860" y1="470" x2="940" y2="360" stroke="#1E293B" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- 底部说明 -->
+      <rect x="60" y="600" width="1080" height="80" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+      <text x="80" y="630" font-size="13" fill="#0F172A" font-weight="700">推理时：</text>
+      <text x="80" y="655" font-size="13" fill="#64748B">· 丢掉投影头 g(·)，只留编码器 f(·) → 输出的向量就是最终 Embedding</text>
+      <text x="80" y="675" font-size="13" fill="#64748B">· 投影头只是训练时用来做对比损失的，推理时不需要</text>
+
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1E293B"/>
+        </marker>
+      </defs>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>SimCLR 四步：数据增强（造正样本对）→ 编码器（共享权重）→ 投影头 → 对比损失；推理时丢掉投影头，只留编码器。</div>
+  </div>
+
+  <!-- ============ 图 3 · NT-Xent 损失 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 数学机制：NT-Xent 对比损失</span>
+      <span class="fig-q">核心问题：<b>怎么定义"相似"和"不相似"</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">NT-Xent 损失公式</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="130" fill="#B45309" font-weight="700">对一个正样本对 (i, j)：</text>
+        <text x="60" y="170" font-size="15" fill="#0F172A" font-weight="700" font-family="serif">ℒ(i,j) = −log [ exp(sim(i,j)/τ) /</text>
+        <text x="100" y="195" font-size="15" fill="#0F172A" font-weight="700" font-family="serif">Σ_{k≠i} exp(sim(i,k)/τ) ]</text>
+
+        <text x="60" y="240" fill="#B45309" font-weight="700">各项含义：</text>
+        <text x="60" y="270">· sim(i,j) = cos(z_i, z_j)：两个向量的余弦相似度</text>
+        <text x="60" y="295">· τ：温度系数（通常 0.07~0.5），控制分布尖锐程度</text>
+        <text x="60" y="320">· 分母：i 和 batch 中所有其他样本的相似度之和</text>
+        <text x="60" y="345">· k≠i 包括正样本 j 和所有负样本</text>
+
+        <text x="60" y="390" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="420">· 分子：i 和正样本 j 的相似度（要大）</text>
+        <text x="60" y="445">· 分母：i 和所有样本的相似度之和</text>
+        <text x="60" y="470">· 损失 = −log( 分子/分母 )</text>
+        <text x="60" y="495">· 正样本越靠近、负样本越远离 → 损失越小</text>
+
+        <text x="60" y="540" fill="#B45309" font-weight="700">温度 τ 的作用：</text>
+        <text x="60" y="570">· τ 小：分布尖锐，只关注最相似的难负样本</text>
+        <text x="60" y="595">· τ 大：分布平滑，所有负样本权重均匀</text>
+        <text x="60" y="620">· 常用 τ=0.1</text>
+      </g>
+
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">为什么需要投影头 g(·)</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="125" fill="#B45309" font-weight="700">观察：</text>
+        <text x="670" y="155">· 对比学习学的是"区分性"特征</text>
+        <text x="670" y="180">· 但直接在编码器输出上做对比，会损失信息</text>
+        <text x="670" y="205">· 投影头 g(·) 把对比任务"外包"到一个非线性空间</text>
+
+        <text x="670" y="245" fill="#B45309" font-weight="700">类比：</text>
+        <text x="670" y="275">· 编码器 f(·) = 学知识的学生</text>
+        <text x="670" y="300">· 投影头 g(·) = 考试卷子</text>
+        <text x="670" y="325">· 考试（对比损失）逼学生学好</text>
+        <text x="670" y="350">· 但毕业后推理时，不需要带卷子（丢掉 g）</text>
+
+        <text x="670" y="395" fill="#B45309" font-weight="700">关键结论：</text>
+        <text x="670" y="425">· 推理时用 f(·) 的输出，不是 g(·) 的输出</text>
+        <text x="670" y="450">· f(·) 的输出比 g(·) 的输出更好</text>
+        <text x="670" y="475">· 因为投影头会丢弃"对对比无用但对下游任务有用"的信息</text>
+
+        <text x="670" y="520" fill="#B45309" font-weight="700">工程要点：</text>
+        <text x="670" y="550">· batch size 要大（256~4096），负样本才够多</text>
+        <text x="670" y="575">· 数据增强组合很重要（随机裁剪+颜色+高斯模糊）</text>
+        <text x="670" y="600">· 训练轮次多（100~200 epoch），对比学习收敛慢</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>NT-Xent 损失 = 正样本相似度 / 所有样本相似度之和；温度 τ 控制分布尖锐度；投影头只在训练时用，推理时丢掉。</div>
+  </div>
+
+  <!-- ============ 图 4 · 门店场景 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 落地：位置-品牌 Embedding 的对比学习</span>
+      <span class="fig-q">核心问题：<b>对比学习怎么用在可计算开店体系里</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="1200" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">位置-品牌 Embedding 的对比学习落地</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="125" fill="#B91C1C" font-weight="700">问题：怎么给 8000 万 POI 学好位置 Embedding？</text>
+        <text x="60" y="155">· 没有人工标签（不知道每个位置"应该"是什么样）</text>
+        <text x="60" y="180">· 但有大量"位置-品牌共现"数据（哪个位置开了哪些品牌）</text>
+
+        <text x="60" y="220" fill="#B91C1C" font-weight="700">对比学习方案：</text>
+        <text x="60" y="250">· 正样本对：同一个位置周边 500m 的两个不同视角</text>
+        <text x="60" y="275">　（如：A 视角看到的品牌列表 vs B 视角看到的品牌列表）</text>
+        <text x="60" y="300">· 负样本对：不同位置的品牌列表</text>
+        <text x="60" y="325">· 编码器：AOIAggregator（把周边品牌列表聚合成位置向量）</text>
+        <text x="60" y="350">· 投影头：2层 MLP</text>
+        <text x="60" y="375">· 损失：NT-Xent</text>
+
+        <text x="60" y="415" fill="#B91C1C" font-weight="700">学完后的效果：</text>
+        <text x="60" y="445">· 相似位置的向量自动靠近（如：两个都是社区商圈）</text>
+        <text x="60" y="470">· 不同位置的向量自动远离（如：社区 vs 写字楼 vs 商圈）</text>
+        <text x="60" y="495">· 不需要人工标注"这个位置是社区还是写字楼"</text>
+        <text x="60" y="520">· Embedding 自动按"空间语义"聚类</text>
+
+        <text x="60" y="560" fill="#B91C1C" font-weight="700">和可计算开店体系的关系：</text>
+        <text x="60" y="590">· 这就是你预训练阶段（第43期）的核心方法之一</text>
+        <text x="60" y="615">· 对比学习 = 自监督预训练的一种，学完位置/品牌 Embedding</text>
+        <text x="60" y="640">· 然后在这个基础上微调出 CVR 预测头（第43/44期）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>对比学习是预训练阶段的核心方法之一——用位置-品牌共现数据自动造正样本对，学出"相似位置自动靠近"的 Embedding，不需要人工标注。</div>
+  </div>
+
+</div>
+</body>
+</html>

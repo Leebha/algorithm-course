@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>表格数据的特殊性 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>表格数据的特殊性 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：一张门店表到转化率预测的端到端流程</span>
+      <span class="fig-q">核心问题：<b>表格数据长什么样，中间要做什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="40" y="60" width="330" height="296" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="56" y="87" font-size="13.5" font-weight="700" fill="#0F766E">① 输入：一张门店特征表</text>
+<text x="56" y="122" font-size="12" fill="#1E293B">行 = 一家门店（或 门店×月份）</text>
+<text x="56" y="145" font-size="12" fill="#1E293B">列 = 异质特征，类型混杂：</text>
+<text x="56" y="168" font-size="12" fill="#1E293B">  数值：面积、租金、日均客流</text>
+<text x="56" y="191" font-size="12" fill="#1E293B">  类别：区位(社区/写字楼/商圈)</text>
+<text x="56" y="214" font-size="12" fill="#1E293B">  业态(标准/快取/精品)</text>
+<text x="56" y="237" font-size="12" fill="#1E293B">  高基数 ID：商圈编号、品牌线</text>
+<text x="56" y="260" font-size="12" fill="#1E293B">  时间：开业月、节假日标记</text>
+<text x="56" y="283" font-size="12" fill="#1E293B">规模：n 常见 数百至数千行，</text>
+<text x="56" y="306" font-size="12" fill="#1E293B">  p 从几十到上百列</text>
+<text x="56" y="329" font-size="12" fill="#1E293B">缺失率常达 10%-30%</text><line x1="380" y1="210" x2="430" y2="210" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="435" y="60" width="400" height="291" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="451" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">② 中间：列语义 → 特征工程 → 模型</text>
+<text x="451" y="123" font-size="13" fill="#1E293B">列语义解析：判定每列是数值、</text>
+<text x="451" y="148" font-size="13" fill="#1E293B">类别、序数、时间、ID，决定编码方式</text>
+<text x="451" y="173" font-size="13" fill="#1E293B">特征工程：交互项（商圈×面积）、</text>
+<text x="451" y="198" font-size="13" fill="#1E293B">聚合（同商圈均值）、目标编码</text>
+<text x="451" y="223" font-size="13" fill="#1E293B">缺失处理：缺失本身往往是信号</text>
+<text x="451" y="248" font-size="13" fill="#1E293B">（如「翻新年份未知」隐含老店）</text>
+<text x="451" y="273" font-size="13" fill="#1E293B">模型：GBDT/表格基础模型为主，</text>
+<text x="451" y="298" font-size="13" fill="#1E293B">线性模型需显式编码与交互</text>
+<text x="451" y="323" font-size="13" fill="#1E293B">验证：按门店或时间分组切分</text><line x1="845" y1="210" x2="895" y2="210" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="900" y="60" width="340" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="916" y="87" font-size="13.5" font-weight="700" fill="#15803D">③ 输出：转化率与区间</text>
+<text x="916" y="123" font-size="13" fill="#1E293B">点预测：单店到店→成交转化率 p̂</text>
+<text x="916" y="148" font-size="13" fill="#1E293B">概率校准：预测值应等于实际频率</text>
+<text x="916" y="173" font-size="13" fill="#1E293B">区间：小样本下必须给不确定性</text>
+<text x="916" y="198" font-size="13" fill="#1E293B">（bootstrap 或分位数回归）</text>
+<text x="916" y="223" font-size="13" fill="#1E293B">归因：哪几列在推高/压低转化率</text>
+<text x="916" y="248" font-size="13" fill="#1E293B">（SHAP、置换重要性）</text><rect x="40" y="400" width="600" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="56" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">为什么表格与图像、文本本质不同</text>
+<text x="56" y="463" font-size="13" fill="#1E293B">图像：像素有空间局部性，平移不变性成立 → 卷积核可复用</text>
+<text x="56" y="488" font-size="13" fill="#1E293B">文本：词序有语法结构 → 序列模型可建模依赖</text>
+<text x="56" y="513" font-size="13" fill="#1E293B">表格：列可任意重排、列内取值无局部相邻概念，「面积 2000」与「面积 3000」之</text>
+<text x="56" y="538" font-size="13" fill="#1E293B">间不存在可卷积的邻域</text>
+<text x="56" y="563" font-size="13" fill="#1E293B">→ 图像与文本的归纳偏置在表格上失效，这是表格模型长期由树模型主导的根本原因</text><rect x="660" y="400" width="580" height="216" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="676" y="427" font-size="13.5" font-weight="700" fill="#1D4ED8">本期在第五阶段的位置</text>
+<text x="676" y="463" font-size="13" fill="#1E293B">第 46 期只回答一个问题：表格数据特殊在哪</text>
+<text x="676" y="488" font-size="13" fill="#1E293B">第 47 期据此划出「GBDT 够用」与「需要基础模型」的边界</text>
+<text x="676" y="513" font-size="13" fill="#1E293B">第 48-50 期讲 TabPFN：先验数据生成 + 上下文学习</text>
+<text x="676" y="538" font-size="13" fill="#1E293B">   搬到表格，绕开逐列特征工程</text>
+<text x="676" y="563" font-size="13" fill="#1E293B">第 51-53 期讲 TabNet、FT-Transformer 等表格深度架构</text>
+<text x="676" y="588" font-size="13" fill="#1E293B">第 54-55 期收敛到选型规则与门店落地</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：表格数据的四个特殊性</span>
+      <span class="fig-q">核心问题：<b>哪些性质决定了模型选择</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="40" y="70" width="590" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="56" y="97" font-size="13.5" font-weight="700" fill="#0F766E">特殊性一：异质列（mixed-type）</text>
+<text x="56" y="133" font-size="13" fill="#1E293B">同一张表里并存数值、类别、序数、时间、高基数 ID</text>
+<text x="56" y="158" font-size="13" fill="#1E293B">量纲差异达数个数量级：面积(㎡) vs 租金(元/㎡/天) vs 客流(人次)</text>
+<text x="56" y="183" font-size="13" fill="#1E293B">→ 距离度量失去意义，必须按列类型分别编码，不能整体标准化了事</text><rect x="650" y="70" width="590" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="97" font-size="13.5" font-weight="700" fill="#B91C1C">特殊性二：小样本（low n, high p）</text>
+<text x="666" y="133" font-size="13" fill="#1E293B">单商圈可用门店常只有数十家，而候选特征可达上百</text>
+<text x="666" y="158" font-size="13" fill="#1E293B">样本量小 → 方差主导，模型容易记住噪声而非规律</text>
+<text x="666" y="183" font-size="13" fill="#1E293B">→ 交叉验证的置信区间很宽，AUC 差 0.03 可能只是抽样波动</text><rect x="40" y="265" width="590" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="56" y="292" font-size="13.5" font-weight="700" fill="#1D4ED8">特殊性三：无平移不变性、无局部性</text>
+<text x="56" y="328" font-size="13" fill="#1E293B">列顺序无语义，任意重排后信息不变（置换不变）</text>
+<text x="56" y="353" font-size="13" fill="#1E293B">列内数值无「邻域」概念，卷积与权重共享无对应对象</text>
+<text x="56" y="378" font-size="13" fill="#1E293B">→ 全连接或注意力（逐列 token）比卷积更自然，但参数效率更低</text><rect x="650" y="265" width="590" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="292" font-size="13.5" font-weight="700" fill="#B45309">特殊性四：强依赖特征工程与分布漂移</text>
+<text x="666" y="328" font-size="13" fill="#1E293B">大量预测力来自人工构造的交互与聚合（商圈×业态均值）</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">门店类型、时段、商圈生命周期持续变化，训练分布 ≠ 上线分布</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">→ 特征即模型的一部分，特征版本与漂移监控必须进交付流程</text><rect x="40" y="470" width="1200" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="56" y="497" font-size="13.5" font-weight="700" fill="#15803D">四条特殊性合起来意味着什么</text>
+<text x="56" y="533" font-size="13" fill="#1E293B">模型必须：能处理异质列（免手工标准化）、在低样本下稳定、对列置换不敏感、且把特征工程显式化以便审计</text>
+<text x="56" y="558" font-size="13" fill="#1E293B">GBDT 恰好同时满足前三条；表格基础模型的卖点是第四条——把特征工程内化为先验知识，从而在小样本上少走人工弯路</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：从原始表到可用预测的五步</span>
+      <span class="fig-q">核心问题：<b>工程实现要防哪些坑</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="90" width="215" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 列类型识别</text>
+<text x="46" y="153" font-size="13" fill="#1E293B">规则 + 人工抽样确认</text>
+<text x="46" y="178" font-size="13" fill="#1E293B">数值/类别/序数/时间</text>
+<text x="46" y="203" font-size="13" fill="#1E293B">高基数 ID 单独标记</text><line x1="250" y1="165" x2="300" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="305" y="90" width="215" height="135" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="321" y="117" font-size="13.5" font-weight="700" fill="#0F766E">② 缺失与异常</text>
+<text x="321" y="152" font-size="12" fill="#1E293B">缺失率 &gt; 60% 评估去留</text>
+<text x="321" y="175" font-size="12" fill="#1E293B">缺失模式本身作特征</text>
+<text x="321" y="198" font-size="12" fill="#1E293B">异常值按业务界截断</text><line x1="525" y1="165" x2="575" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="580" y="90" width="215" height="135" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="596" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 编码与交互</text>
+<text x="596" y="152" font-size="12" fill="#1E293B">OneHot/序数/目标编码</text>
+<text x="596" y="175" font-size="12" fill="#1E293B">交互：区位×业态×面积</text>
+<text x="596" y="198" font-size="12" fill="#1E293B">聚合：同商圈同业态均值</text><line x1="800" y1="165" x2="850" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="855" y="90" width="215" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="871" y="117" font-size="13.5" font-weight="700" fill="#B45309">④ 分组验证</text>
+<text x="871" y="153" font-size="13" fill="#1E293B">按门店分组防同店泄漏</text>
+<text x="871" y="178" font-size="13" fill="#1E293B">按时间切分模拟上线</text>
+<text x="871" y="203" font-size="13" fill="#1E293B">报告训练/验证方差</text><line x1="1075" y1="165" x2="1125" y2="165" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1130" y="90" width="145" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1146" y="117" font-size="13.5" font-weight="700" fill="#15803D">⑤ 交付</text>
+<text x="1146" y="153" font-size="13" fill="#1E293B">p̂ + 区间</text>
+<text x="1146" y="178" font-size="13" fill="#1E293B">特征字典</text>
+<text x="1146" y="203" font-size="13" fill="#1E293B">重要性</text><rect x="30" y="300" width="1200" height="116" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">为什么第 ④ 步最容易出错</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">门店表里同一门店会有多期记录。若随机切分，模型在验证集上见过该门店的其他月份，等价于把门店身份背了下来，AUC 会被系统性高估 0.05-0.15</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">正确做法：GroupKFold 按门店分组，或按开业时间做时间外推验证；两者同时做，才能同时暴露「新店泛化」与「未来泛化」两个方向的误差</text><rect x="30" y="495" width="1200" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="522" font-size="13.5" font-weight="700" fill="#1D4ED8">特征工程的最小可审计集</text>
+<text x="46" y="558" font-size="13" fill="#1E293B">每条构造特征须记录：来源列、变换方式、构造时间、生效版本</text>
+<text x="46" y="583" font-size="13" fill="#1E293B">理由：表格模型的可解释性主要来自特征而非参数，特征不可追溯时，模型输出无法进选址决策会</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式、度量与门店场景如何对应</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="40" y="70" width="590" height="241" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="56" y="97" font-size="13.5" font-weight="700" fill="#B45309">数学机制：为什么树模型天然适配表格</text>
+<text x="56" y="133" font-size="13" fill="#1E293B">树的分裂是「单列阈值判断」：x_j &gt; t，不需要跨列距离</text>
+<text x="56" y="158" font-size="13" fill="#1E293B">→ 对单调变换不变：面积取对数不改变分裂点集合</text>
+<text x="56" y="183" font-size="13" fill="#1E293B">→ 天然处理异质列与缺失（缺失走默认分支）</text>
+<text x="56" y="208" font-size="13" fill="#1E293B">→ 分段常数函数可逼近任意阶交互：</text>
+<text x="56" y="233" font-size="13" fill="#1E293B">   深度 d 的树可表达 d 阶交互项</text>
+<text x="56" y="258" font-size="13" fill="#1E293B">GBDT 加性集成：F(x) = Σ_m ν·h_m(x)</text>
+<text x="56" y="283" font-size="13" fill="#1E293B">以小学习率 ν 换取偏差-方差的渐进可控</text><rect x="660" y="70" width="570" height="266" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">度量与不确定性</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">转化率目标：p = 成交数 / 到店客流</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">损失：LogLoss = -[y·log p̂</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">+ (1-y)·log(1-p̂)]</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">排序能力：AUC；校准：Brier = E[(p̂ - p)²]</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">小样本下 AUC 的抽样误差约 ±1.96·sqrt(AUC(1-AUC)/n)</text>
+<text x="676" y="258" font-size="13" fill="#1E293B">   例：n=60、AUC=0.72 → 区间约 0.61-0.83</text>
+<text x="676" y="283" font-size="13" fill="#1E293B">→ 两模型 AUC 差 0.05 在 n=60 时通常不显著</text>
+<text x="676" y="308" font-size="13" fill="#1E293B">→ 结论须用 bootstrap 或 DeLong 检验支撑</text><rect x="40" y="420" width="1200" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="56" y="447" font-size="13.5" font-weight="700" fill="#15803D">在门店转化率场景中的落地用法</text>
+<text x="56" y="483" font-size="13" fill="#1E293B">社区店样本多、商圈店样本少：可对商圈店做分层建模，或把社区店学到的交互结构迁移过去，而不是让模型在 30 行数据上从头学</text>
+<text x="56" y="508" font-size="13" fill="#1E293B">快取店与精品店的转化率不可直接混训：同一区位下两者客流结构不同，混训会把业态差异吸收进噪声，应先分层再合并</text>
+<text x="56" y="533" font-size="13" fill="#1E293B">空间改造与陈列调整属于可控变量，其效应需用前后对比或因果方法识别，不能直接读特征重要性当作因果结论</text><rect x="40" y="605" width="1200" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="56" y="632" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="56" y="668" font-size="13" fill="#1E293B">把随机切分的验证分数当泛化能力 → 同店泄漏导致上线后大幅回撤</text>
+<text x="56" y="693" font-size="13" fill="#1E293B">对高基数 ID 做 OneHot → 维度爆炸且训练集外的商圈无法编码</text>
+<text x="56" y="718" font-size="13" fill="#1E293B">用特征重要性替代因果效应 → 相关性被读成「改造此项即可提升转化」</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

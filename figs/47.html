@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GBDT 与表格基础模型的边界 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>GBDT 与表格基础模型的边界 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：两条路线共用一份门店表与一套评估口径</span>
+      <span class="fig-q">核心问题：<b>同一份数据，两条路线差在哪里</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="100" width="285" height="388" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="127" font-size="13.5" font-weight="700" fill="#0F766E">① 输入：同一张门店特征表</text>
+<text x="46" y="162" font-size="12" fill="#1E293B">行 = 一家门店（或 门店×月份）</text>
+<text x="46" y="185" font-size="12" fill="#1E293B">列 = 异质特征，类型混杂</text>
+<text x="46" y="208" font-size="12" fill="#1E293B">  数值：面积、租金、日均客流</text>
+<text x="46" y="231" font-size="12" fill="#1E293B">  类别：区位、业态</text>
+<text x="46" y="254" font-size="12" fill="#1E293B">  高基数 ID：商圈编号</text>
+<text x="46" y="277" font-size="12" fill="#1E293B">  时间：开业月、节假日</text>
+<text x="46" y="300" font-size="12" fill="#1E293B"></text>
+<text x="46" y="323" font-size="12" fill="#1E293B">规模变量决定路线：</text>
+<text x="46" y="346" font-size="12" fill="#1E293B">  n 与 p 的大小</text>
+<text x="46" y="369" font-size="12" fill="#1E293B">  同商圈可用门店数</text>
+<text x="46" y="392" font-size="12" fill="#1E293B">  特征能否稳定复现</text>
+<text x="46" y="415" font-size="12" fill="#1E293B"></text>
+<text x="46" y="438" font-size="12" fill="#1E293B">两条路线吃同一份数据，</text>
+<text x="46" y="461" font-size="12" fill="#1E293B">差别在「特征由谁构造」</text><line x1="320" y1="300" x2="365" y2="300" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="370" y="55" width="545" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="386" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">路线 A：GBDT —— 特征工程驱动</text>
+<text x="386" y="118" font-size="13" fill="#1E293B">人工/半自动构造特征：交互项（区位×业态×面积档）、</text>
+<text x="386" y="143" font-size="13" fill="#1E293B">聚合（同商圈同业态的均值）、目标编码</text>
+<text x="386" y="168" font-size="13" fill="#1E293B">模型只做一件事：对既有特征逐列找阈值分裂</text>
+<text x="386" y="193" font-size="13" fill="#1E293B">预测力上限 ≈ 人工特征质量的上限</text>
+<text x="386" y="218" font-size="13" fill="#1E293B">样本越多越稳，n 上千后通常是最强基线</text><rect x="370" y="330" width="545" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="386" y="357" font-size="13.5" font-weight="700" fill="#B45309">路线 B：表格基础模型 —— 先验驱动</text>
+<text x="386" y="393" font-size="13" fill="#1E293B">把「表格任务的先验分布」预训练进网络权重</text>
+<text x="386" y="418" font-size="13" fill="#1E293B">推理时把训练集整体作为上下文输入，直接输出预测</text>
+<text x="386" y="443" font-size="13" fill="#1E293B">特征工程被内化为先验，人工构造环节大幅减少</text>
+<text x="386" y="468" font-size="13" fill="#1E293B">代价：假设训练集与待预测集同分布、p 有上限、</text>
+<text x="386" y="493" font-size="13" fill="#1E293B">      推理需 GPU 且成本随上下文规模上升</text><line x1="920" y1="175" x2="960" y2="175" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><line x1="920" y1="445" x2="960" y2="445" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="965" y="100" width="285" height="366" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="981" y="127" font-size="13.5" font-weight="700" fill="#15803D">③ 输出：同一套评估口径</text>
+<text x="981" y="163" font-size="13" fill="#1E293B">点预测 p̂：到店→成交转化率</text>
+<text x="981" y="188" font-size="13" fill="#1E293B">区间：bootstrap 分位数，</text>
+<text x="981" y="213" font-size="13" fill="#1E293B">   报告 95% 上下界</text>
+<text x="981" y="238" font-size="13" fill="#1E293B">排序：AUC</text>
+<text x="981" y="263" font-size="13" fill="#1E293B">校准：Brier / 可靠性曲线</text>
+<text x="981" y="288" font-size="13" fill="#1E293B">归因：SHAP 或置换重要性</text>
+<text x="981" y="313" font-size="13" fill="#1E293B"></text>
+<text x="981" y="338" font-size="13" fill="#1E293B">两条路线必须用同一口径</text>
+<text x="981" y="363" font-size="13" fill="#1E293B">同一份分组切分对比，</text>
+<text x="981" y="388" font-size="13" fill="#1E293B">否则差异无法归因于模型</text>
+<text x="981" y="413" font-size="13" fill="#1E293B"></text>
+<text x="981" y="438" font-size="13" fill="#1E293B">交付：p̂ + 区间 + 特征字典</text><rect x="30" y="575" width="1220" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="602" font-size="13.5" font-weight="700" fill="#B91C1C">本期要回答的问题</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">不是「谁更强」，而是「在哪种数据条件下谁更合适」</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界由三个可测量的量决定：样本量 n（同分布样本的绝对数量）、特征工程的可投入人天、上线分布的漂移速度</text>
+<text x="46" y="688" font-size="13" fill="#1E293B">越过边界的代价是明确的：小样本用 GBDT 会过拟合噪声，大样本用基础模型会付出不必要的 GPU 成本且未必更准</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：划定边界的四条判据</span>
+      <span class="fig-q">核心问题：<b>凭什么说这边该用谁</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="65" width="600" height="161" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="92" font-size="13.5" font-weight="700" fill="#0F766E">判据一：有效样本量</text>
+<text x="46" y="125" font-size="10" fill="#1E293B">看的是「同分布的有效行数」，不是总行数</text>
+<text x="46" y="144" font-size="10" fill="#1E293B">社区店同区位同业态可聚出上千行；商圈店常只有数十行</text>
+<text x="46" y="163" font-size="10" fill="#1E293B">n &gt; 2000：GBDT 稳定占优，深度模型无优势</text>
+<text x="46" y="182" font-size="10" fill="#1E293B">n 在 500-2000：两者接近，需实测</text>
+<text x="46" y="201" font-size="10" fill="#1E293B">n &lt; 500：基础模型的零样本先验开始体现价值</text><rect x="650" y="65" width="600" height="161" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="92" font-size="13.5" font-weight="700" fill="#1D4ED8">判据二：特征工程的投入产出</text>
+<text x="666" y="125" font-size="10" fill="#1E293B">GBDT 的精度依赖人工交互与聚合，构造成本按人天计</text>
+<text x="666" y="144" font-size="10" fill="#1E293B">若列语义复杂（混合类型多、高基数 ID 多），</text>
+<text x="666" y="163" font-size="10" fill="#1E293B">人工构造的边际收益下降 → 基础模型的相对优势上升</text>
+<text x="666" y="182" font-size="10" fill="#1E293B">若已有成熟特征体系（沉淀多年、版本受控），</text>
+<text x="666" y="201" font-size="10" fill="#1E293B">GBDT 的既有优势难以被替代</text><rect x="30" y="250" width="600" height="165" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="277" font-size="13.5" font-weight="700" fill="#B91C1C">判据三：分布稳定性</text>
+<text x="46" y="313" font-size="13" fill="#1E293B">基础模型假设训练集与待预测集同分布（i.i.d.）</text>
+<text x="46" y="338" font-size="13" fill="#1E293B">门店类型、时段、商圈生命周期一变，该假设即失效</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">漂移快（新商圈、新业态频繁）→ 优先 GBDT + 增量重训</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">漂移慢（存量商圈稳定运营）→ 基础模型的先验可长期复用</text><rect x="650" y="250" width="600" height="165" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="277" font-size="13.5" font-weight="700" fill="#B45309">判据四：部署与运维成本</text>
+<text x="666" y="313" font-size="13" fill="#1E293B">GBDT：CPU 毫秒级推理，模型文件小，易嵌入现有服务</text>
+<text x="666" y="338" font-size="13" fill="#1E293B">基础模型：GPU 推理，延迟随上下文行数上升，需显存预算</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">合规要求特征可追溯时，GBDT + 特征字典更易过审</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">批量离线打分（如月度选址评估）对延迟不敏感，在线实时场景对延迟敏感</text><rect x="30" y="440" width="1220" height="135" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="467" font-size="13.5" font-weight="700" fill="#15803D">四条判据合成为一个决策规则</text>
+<text x="46" y="500" font-size="10" fill="#1E293B">n &lt; 500 且 p &lt; 100 且分布稳定 → 先跑基础模型，再以 GBDT 为对照</text>
+<text x="46" y="519" font-size="10" fill="#1E293B">n &gt; 2000 → 以调好的 GBDT 为基线，基础模型仅在特征工程不可行时评估</text>
+<text x="46" y="538" font-size="10" fill="#1E293B">中间区间（500-2000）→ 两者双跑，按分组验证的 AUC 与 Brier 定胜负</text>
+<text x="46" y="557" font-size="10" fill="#1E293B">任一情形下，结论都必须带不确定性区间，否则不可比</text><rect x="30" y="595" width="1220" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="622" font-size="13.5" font-weight="700" fill="#1D4ED8">边界不是模型属性，而是数据与成本的联合属性</text>
+<text x="46" y="658" font-size="13" fill="#1E293B">同一家门店，样本从 40 行增到 4000 行，最优模型会从基础模型切回 GBDT</text>
+<text x="46" y="683" font-size="13" fill="#1E293B">因此边界需要定期重测，而不是一次性写进技术选型文档就固化</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：把边界判断落成五步流程</span>
+      <span class="fig-q">核心问题：<b>工程上怎么走完这条判断</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="25" y="95" width="220" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="41" y="122" font-size="13.5" font-weight="700" fill="#1D4ED8">① 建 GBDT 基线</text>
+<text x="41" y="158" font-size="13" fill="#1E293B">LightGBM 默认参数</text>
+<text x="41" y="183" font-size="13" fill="#1E293B">少量调参即可</text>
+<text x="41" y="208" font-size="13" fill="#1E293B">记录基线 AUC/Brier</text><line x1="245" y1="170" x2="292" y2="170" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="297" y="95" width="220" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="313" y="122" font-size="13.5" font-weight="700" fill="#0F766E">② 量有效样本</text>
+<text x="313" y="158" font-size="13" fill="#1E293B">按区位×业态分组计数</text>
+<text x="313" y="183" font-size="13" fill="#1E293B">取最小单元格的 n</text>
+<text x="313" y="208" font-size="13" fill="#1E293B">低于 500 记小样本</text><line x1="517" y1="170" x2="564" y2="170" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="569" y="95" width="220" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="585" y="122" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 估工程成本</text>
+<text x="585" y="158" font-size="13" fill="#1E293B">列出待构造特征清单</text>
+<text x="585" y="183" font-size="13" fill="#1E293B">估算人天与迭代周期</text>
+<text x="585" y="208" font-size="13" fill="#1E293B">对比增量收益预期</text><line x1="789" y1="170" x2="836" y2="170" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="841" y="95" width="220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="857" y="122" font-size="13.5" font-weight="700" fill="#B45309">④ 分组验证对比</text>
+<text x="857" y="158" font-size="13" fill="#1E293B">GroupKFold 按门店</text>
+<text x="857" y="183" font-size="13" fill="#1E293B">时间外推模拟上线</text>
+<text x="857" y="208" font-size="13" fill="#1E293B">bootstrap 给区间</text><line x1="1061" y1="170" x2="1108" y2="170" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1113" y="95" width="155" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1129" y="122" font-size="13.5" font-weight="700" fill="#15803D">⑤ 定线与监控</text>
+<text x="1129" y="158" font-size="13" fill="#1E293B">写入选型规则</text>
+<text x="1129" y="183" font-size="13" fill="#1E293B">设漂移告警</text>
+<text x="1129" y="208" font-size="13" fill="#1E293B">季度重测</text><rect x="25" y="300" width="1220" height="116" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">第 ④ 步是唯一能证伪边界判断的环节</text>
+<text x="41" y="363" font-size="13" fill="#1E293B">GBDT 与基础模型必须在同一份分组切分上比较：同门店不得跨训练/验证，否则两者都会因门店身份泄漏而虚高，且虚高幅度不同，比较失去意义</text>
+<text x="41" y="388" font-size="13" fill="#1E293B">小样本区间内 AUC 的抽样误差可达 ±0.1，单次对比不足以定线；须用 bootstrap 重采样给出差值区间，差值为 0 落在区间内则视为无差异</text><rect x="25" y="480" width="1220" height="135" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="507" font-size="13.5" font-weight="700" fill="#0F766E">监控项与触发重测的条件</text>
+<text x="41" y="542" font-size="12" fill="#1E293B">新开店占比、业态结构占比、单店样本中位数三项任一显著变化 → 重测边界</text>
+<text x="41" y="565" font-size="12" fill="#1E293B">基础模型额外监控：输入特征分布与预训练先验的偏离程度（同分布假设是否仍成立）</text>
+<text x="41" y="588" font-size="12" fill="#1E293B">GBDT 额外监控：特征版本是否与训练时一致，缺失率是否漂移</text><rect x="25" y="630" width="1220" height="91" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="41" y="657" font-size="13.5" font-weight="700" fill="#15803D">交付物</text>
+<text x="41" y="693" font-size="13" fill="#1E293B">一页选型规则（含 n 阈值与适用条件）+ 一份双跑对比记录（含区间）+ 特征字典</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式层面的差异如何变成业务上的取舍</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="70" width="600" height="266" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="97" font-size="13.5" font-weight="700" fill="#B45309">GBDT 侧：分段常数与外推边界</text>
+<text x="46" y="133" font-size="13" fill="#1E293B">单棵树：h(x) = Σ_j c_j · 1[x ∈ R_j]</text>
+<text x="46" y="158" font-size="13" fill="#1E293B">R_j 为叶节点区域，c_j 为该区域常数</text>
+<text x="46" y="183" font-size="13" fill="#1E293B">加性集成：F(x) = Σ_m ν · h_m(x)</text>
+<text x="46" y="208" font-size="13" fill="#1E293B">ν 为学习率，控制单棵贡献</text>
+<text x="46" y="233" font-size="13" fill="#1E293B">关键性质：分段常数 ⇒ 区间外只能取边界值</text>
+<text x="46" y="258" font-size="13" fill="#1E293B">   训练集面积上限 1200㎡，预测 2000㎡ 只能沿用 1200㎡ 的叶值</text>
+<text x="46" y="283" font-size="13" fill="#1E293B">⇒ 对新业态、新商圈的外推能力弱</text>
+<text x="46" y="308" font-size="13" fill="#1E293B">⇒ 但组内插值稳定，且对特征单调变换不变</text><rect x="650" y="70" width="600" height="266" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">基础模型侧：上下文学习</text>
+<text x="666" y="133" font-size="13" fill="#1E293B">目标：估计 p(y | x, D)，D 为训练上下文</text>
+<text x="666" y="158" font-size="13" fill="#1E293B">D = {(x_i, y_i)} 整体作为输入，不更新权重</text>
+<text x="666" y="183" font-size="13" fill="#1E293B">先验由合成表格任务预训练得到：</text>
+<text x="666" y="208" font-size="13" fill="#1E293B">  在大量「表格分类/回归」任务上采样训练</text>
+<text x="666" y="233" font-size="13" fill="#1E293B">  网络学会「给定上下文如何推断后验」</text>
+<text x="666" y="258" font-size="13" fill="#1E293B">注意力复杂度：O(n²·p)（上下文行数平方）</text>
+<text x="666" y="283" font-size="13" fill="#1E293B">⇒ n 增大时推理成本快速上升，这是 n 上限的来源</text>
+<text x="666" y="308" font-size="13" fill="#1E293B">⇒ 假设 D 与待预测样本同分布，否则先验失效</text><rect x="30" y="420" width="1220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="447" font-size="13.5" font-weight="700" fill="#15803D">同一门店样本上的数值对照</text>
+<text x="46" y="483" font-size="13" fill="#1E293B">背景：某商圈店，n = 60，p = 42，目标为到店→成交转化率，GBDT 基线 AUC = 0.72，95% 区间约 0.61-0.83</text>
+<text x="46" y="508" font-size="13" fill="#1E293B">小样本区间内基础模型常能高 0.03-0.08，但该差异在 n = 60 时需 bootstrap 验证（差值区间跨 0 视为不显著）</text>
+<text x="46" y="533" font-size="13" fill="#1E293B">校准不可忽略：AUC 提升不等于 Brier 改善，转化率用于排优先级时校准比排序更重要</text><rect x="30" y="605" width="1220" height="125" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="632" font-size="13.5" font-weight="700" fill="#B91C1C">两条路线各自的失效方式</text>
+<text x="46" y="666" font-size="11" fill="#1E293B">GBDT：样本少则记住门店噪声；超出训练范围只能取边界值；依赖人工特征版本一致性</text>
+<text x="46" y="687" font-size="11" fill="#1E293B">基础模型：上下文分布漂移则先验错配；n 或 p 超上限性能断崖；GPU 成本与可解释性受限</text>
+<text x="46" y="708" font-size="11" fill="#1E293B">共同失效：把随机切分的验证分数当泛化能力，两者都会虚高，且基础模型虚高更隐蔽</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

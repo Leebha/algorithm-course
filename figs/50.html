@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TabPFN v2 机制与扩展 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>TabPFN v2 机制与扩展 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。机制与扩展口径：Ye, Liu, Chao, A Closer Look at TabPFN v2, NeurIPS 2025（arXiv 2502.17361）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：随机 token 输入 + 注意力内化 + 预测与特征双输出</span>
+      <span class="fig-q">核心问题：<b>随机化之后为什么仍能准，扩展从哪里来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="50" width="375" height="216" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="77" font-size="13.5" font-weight="700" fill="#0F766E">① 输入侧：随机属性 token</text>
+<text x="46" y="113" font-size="13" fill="#1E293B">每列取值提升为向量：x·u + r_j</text>
+<text x="46" y="138" font-size="13" fill="#1E293B">r_j = W p_j，p_j 按数据集重采样</text>
+<text x="46" y="163" font-size="13" fill="#1E293B">同一数据集内固定，跨数据集不同</text>
+<text x="46" y="188" font-size="13" fill="#1E293B">扰动不携带列语义，只保证列可区分</text>
+<text x="46" y="213" font-size="13" fill="#1E293B">⇒ 列名与列义不可得时仍可迁移</text>
+<text x="46" y="238" font-size="13" fill="#1E293B">⇒ 无需为每个数据集单独学列编码</text><line x1="410" y1="185" x2="455" y2="185" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="460" y="50" width="375" height="216" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="77" font-size="13.5" font-weight="700" fill="#1D4ED8">② 注意力内化：机制核心</text>
+<text x="476" y="113" font-size="13" fill="#1E293B">浅层：注意力集中于标签 token</text>
+<text x="476" y="138" font-size="13" fill="#1E293B">作用：先吸收任务与目标信息</text>
+<text x="476" y="163" font-size="13" fill="#1E293B">中层：注意力趋于均匀，做信息交换</text>
+<text x="476" y="188" font-size="13" fill="#1E293B">深层：聚集到语义相关的列</text>
+<text x="476" y="213" font-size="13" fill="#1E293B">结果：列间关系在推理中自行推断</text>
+<text x="476" y="238" font-size="13" fill="#1E293B">⇒ 属性 token 的学习被搬进前向传播</text><line x1="840" y1="185" x2="885" y2="185" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="890" y="50" width="360" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="906" y="77" font-size="13.5" font-weight="700" fill="#15803D">③ 输出侧：预测与特征</text>
+<text x="906" y="113" font-size="13" fill="#1E293B">主输出：查询行哑标签 → 概率 / 分布</text>
+<text x="906" y="138" font-size="13" fill="#1E293B">副输出：留出折的 token 当特征向量</text>
+<text x="906" y="163" font-size="13" fill="#1E293B">特征上训线性模型 ≈ 直接预测</text>
+<text x="906" y="188" font-size="13" fill="#1E293B">⇒ 表示学习与预测并入一次前向</text>
+<text x="906" y="213" font-size="13" fill="#1E293B">但直接抽训练行 token 有偏（见图3）</text>
+<text x="906" y="238" font-size="13" fill="#1E293B">须用留一折法对齐训练与测试</text><rect x="30" y="350" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="377" font-size="13.5" font-weight="700" fill="#B45309">三条扩展：不重训即可扩大适用面</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">扩展一 特征编码器：留一折法抽可比特征，接线性或树模型</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">扩展二 分治推理：子集作 support 抽特征，再喂轻量模型</text>
+<text x="46" y="463" font-size="13" fill="#1E293B">扩展三 多类别 DPT：标签转十进制串，逐位预测再集成</text>
+<text x="46" y="488" font-size="13" fill="#1E293B">共同点：都不改动预训练权重，只改推理侧的数据组织</text><rect x="650" y="350" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="377" font-size="13.5" font-weight="700" fill="#B91C1C">机制解释的边界</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">「随机 token 仍有效」是经验观察，非定理保证</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">解释依赖注意力可视化，属事后归因</text>
+<text x="666" y="463" font-size="13" fill="#1E293B">列间真实关系若无法从上下文推断，机制同样失效</text>
+<text x="666" y="488" font-size="13" fill="#1E293B">⇒ 结论可用作设计指引，不可当作精度承诺</text><rect x="30" y="590" width="1220" height="140" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="617" font-size="13.5" font-weight="700" fill="#15803D">在门店转化率预测中的落位</text>
+<text x="46" y="650" font-size="10" fill="#1E293B">社区店 40 家、写字楼店 35 家、商圈店 60 家 → 三个独立上下文，各抽各的特征</text>
+<text x="46" y="669" font-size="10" fill="#1E293B">三类特征拼成一张新表，可直接喂 GBDT 或线性模型，不必每类单独调参</text>
+<text x="46" y="688" font-size="10" fill="#1E293B">六类业态组合（位置 × 业态）在 10 类以内，无需 DPT</text>
+<text x="46" y="707" font-size="10" fill="#1E293B">结论：v2 的机制价值不只在「直接预测」，更在「当特征工厂」</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：先验拟合、随机 token 集成、分层注意力、特征抽取</span>
+      <span class="fig-q">核心问题：<b>四个部件各自解决什么，边界在哪里</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="180" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">模块一：先验拟合（离线，仅一次）</text>
+<text x="46" y="120" font-size="10" fill="#1E293B">先验 D ~ p(D)：结构因果模型生成合成表</text>
+<text x="46" y="139" font-size="10" fill="#1E293B">随机因果图 + 机制库 → 覆盖多种列间关系</text>
+<text x="46" y="158" font-size="10" fill="#1E293B">每个合成表切「上下文 + 留出点」，只对留出点计损失</text>
+<text x="46" y="177" font-size="10" fill="#1E293B">目标：让网络学会从上下文推断预测分布</text>
+<text x="46" y="196" font-size="10" fill="#1E293B">检查点按真实数据集表现挑选，不只看验证损失</text>
+<text x="46" y="215" font-size="10" fill="#1E293B">⇒ 产出一个固定权重，此后不再训练</text><rect x="650" y="60" width="600" height="181" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：随机 token 与置换集成</text>
+<text x="666" y="122" font-size="12" fill="#1E293B">推理时列扰动 r_j 重新采样，得到多个「视图」</text>
+<text x="666" y="145" font-size="12" fill="#1E293B">各视图预测取平均，等价对随机性求期望</text>
+<text x="666" y="168" font-size="12" fill="#1E293B">视图数增加 → 方差下降，更接近后验</text>
+<text x="666" y="191" font-size="12" fill="#1E293B">代价：视图数线性增加前向次数</text>
+<text x="666" y="214" font-size="12" fill="#1E293B">⇒ 这是「不用调参也能稳」的实际来源</text><rect x="30" y="260" width="600" height="181" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="287" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：注意力分层分工</text>
+<text x="46" y="322" font-size="12" fill="#1E293B">浅层看标签 token：确定「要预测什么」</text>
+<text x="46" y="345" font-size="12" fill="#1E293B">中层均匀交换：把样本间差异摊开</text>
+<text x="46" y="368" font-size="12" fill="#1E293B">深层看列间关联：重建属性结构</text>
+<text x="46" y="391" font-size="12" fill="#1E293B">分工是训练中自发形成，非人工设计</text>
+<text x="46" y="414" font-size="12" fill="#1E293B">⇒ 解释「列语义缺失却仍能推断」的路径</text><rect x="650" y="260" width="600" height="181" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="287" font-size="13.5" font-weight="700" fill="#0F766E">模块四：特征抽取器（留一折法）</text>
+<text x="666" y="322" font-size="12" fill="#1E293B">训练集分 K 折；每折作查询集，配哑标签</text>
+<text x="666" y="345" font-size="12" fill="#1E293B">其余折作 support 集，带真实标签</text>
+<text x="666" y="368" font-size="12" fill="#1E293B">取查询折的哑标签 token 作特征向量</text>
+<text x="666" y="391" font-size="12" fill="#1E293B">⇒ 训练与测试两侧的 token 生成条件一致</text>
+<text x="666" y="414" font-size="12" fill="#1E293B">提取成本 = K 次前向，约为单次预测的 K 倍</text><rect x="30" y="460" width="1220" height="129" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="487" font-size="13.5" font-weight="700" fill="#15803D">四个模块的因果顺序</text>
+<text x="46" y="521" font-size="11" fill="#1E293B">先验拟合决定「模型会什么」→ 随机 token 决定「能否区分列」</text>
+<text x="46" y="542" font-size="11" fill="#1E293B">→ 分层注意力决定「能否从上下文推出关系」→ 特征抽取决定「能否复用表示」</text>
+<text x="46" y="563" font-size="11" fill="#1E293B">任一环与目标数据错配，都会表现为「概率很自信但校准差」，而非精度下降</text><rect x="30" y="605" width="1220" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="632" font-size="13.5" font-weight="700" fill="#0F766E">与 Location 空间底座 embedding 的分工</text>
+<text x="46" y="666" font-size="11" fill="#1E293B">TabPFN 处理的是「门店 × 属性」的表格表示，输入是已算好的列，不做空间几何建模</text>
+<text x="46" y="687" font-size="11" fill="#1E293B">位置与邻域关系须由图谱或空间编码先行产出，成为表格里的一列</text>
+<text x="46" y="708" font-size="11" fill="#1E293B">⇒ 两者是上下游关系，不能互相替代</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：留一折特征抽取的五步与成本</span>
+      <span class="fig-q">核心问题：<b>如何得到可比的特征，代价与失效条件是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="25" y="60" width="235" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="87" font-size="13.5" font-weight="700" fill="#0F766E">① 切成 K 折</text>
+<text x="41" y="123" font-size="13" fill="#1E293B">训练集按门店或时间</text>
+<text x="41" y="148" font-size="13" fill="#1E293B">切 K 折（如 K=5）</text>
+<text x="41" y="173" font-size="13" fill="#1E293B">按门店切，不按行切</text>
+<text x="41" y="198" font-size="13" fill="#1E293B">避免同一门店跨折泄漏</text><line x1="260" y1="157" x2="305" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="310" y="60" width="235" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="326" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">② 构造查询折</text>
+<text x="326" y="123" font-size="13" fill="#1E293B">取一折为查询集</text>
+<text x="326" y="148" font-size="13" fill="#1E293B">标签全部替换为哑值</text>
+<text x="326" y="173" font-size="13" fill="#1E293B">（如剩余折的均值）</text>
+<text x="326" y="198" font-size="13" fill="#1E293B">其余折作 support</text><line x1="545" y1="157" x2="590" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="595" y="60" width="235" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="611" y="87" font-size="13.5" font-weight="700" fill="#B45309">③ 一次前向</text>
+<text x="611" y="123" font-size="13" fill="#1E293B">support + 查询折</text>
+<text x="611" y="148" font-size="13" fill="#1E293B">送入同一权重</text>
+<text x="611" y="173" font-size="13" fill="#1E293B">取查询折哑标签 token</text>
+<text x="611" y="198" font-size="13" fill="#1E293B">得每行 k 维特征</text><line x1="830" y1="157" x2="875" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="880" y="60" width="375" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="896" y="87" font-size="13.5" font-weight="700" fill="#15803D">④ 轮换与拼接</text>
+<text x="896" y="123" font-size="13" fill="#1E293B">K 折轮换，覆盖全部训练行</text>
+<text x="896" y="148" font-size="13" fill="#1E293B">测试集单独一次，用全训练集作 support</text>
+<text x="896" y="173" font-size="13" fill="#1E293B">拼成 行 × k 维 的特征表</text>
+<text x="896" y="198" font-size="13" fill="#1E293B">⇒ 训练与测试的特征同分布</text><rect x="25" y="275" width="610" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="302" font-size="13.5" font-weight="700" fill="#B91C1C">为什么不能直接抽训练行 token</text>
+<text x="41" y="338" font-size="13" fill="#1E293B">训练行带真实标签 → 标签 token 含目标信息</text>
+<text x="41" y="363" font-size="13" fill="#1E293B">测试行的标签是哑值 → 信息量不同</text>
+<text x="41" y="388" font-size="13" fill="#1E293B">同一权重、不同输入条件 → 两套 embedding 不可比</text>
+<text x="41" y="413" font-size="13" fill="#1E293B">直接拼起来训练下游模型，等于混用两个坐标系</text>
+<text x="41" y="438" font-size="13" fill="#1E293B">⇒ 留一折法把「有标签」这一差异从表示中剥离</text><rect x="650" y="275" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="302" font-size="13.5" font-weight="700" fill="#B45309">抽取成本与缓存</text>
+<text x="666" y="338" font-size="13" fill="#1E293B">K=5 时，抽一次特征约等于 5 次前向</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">900 家门店、每折 720 行 → 单折十几秒量级</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">特征落库后可复用，不必每次预测重抽</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">训练集变化（新增门店）→ 特征须重算</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">⇒ 抽取是离线批任务，不是在线接口路径</text><rect x="25" y="490" width="1220" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="517" font-size="13.5" font-weight="700" fill="#0F766E">分治推理：超出样本上限时怎么用</text>
+<text x="41" y="551" font-size="11" fill="#1E293B">大规模表 → 取一个子集作 support，为查询集与测试集抽特征</text>
+<text x="41" y="572" font-size="11" fill="#1E293B">抽出的特征构成新表，喂线性模型或 GBDT，无需重训主干</text>
+<text x="41" y="593" font-size="11" fill="#1E293B">代价：support 子集的抽样偏差进入特征；须报告抽样方案与子集规模</text><rect x="25" y="635" width="1220" height="115" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="41" y="662" font-size="13.5" font-weight="700" fill="#15803D">多类别扩展 DPT：类别数超过 10 时</text>
+<text x="41" y="695" font-size="10" fill="#1E293B">标签视为十进制串，每一位单独预测，再拼回类别</text>
+<text x="41" y="714" font-size="10" fill="#1E293B">十进制编码会引入人为相关（相邻数字共享前缀）</text>
+<text x="41" y="733" font-size="10" fill="#1E293B">⇒ 类别到数字的映射随机置换多次，各自预测后集成</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>集成与抽取的式子长什么样，判断依据在哪里</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="266" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学机制：三个可写的式子</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">训练损失：L(θ) = E_D [ − Σ log q_θ(y | x, D) ]</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">θ* = argmin_θ L(θ)：期望对全部合成表取</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">集成：p̄ = 对 M 个视图的预测取平均</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">第 m 个视图用第 m 次重采样的列扰动</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">性质：M 增大趋近对扰动求期望（降方差）</text>
+<text x="46" y="243" font-size="13" fill="#1E293B">特征抽取：z_i = f_θ(x_i, D_support)，取哑标签位</text>
+<text x="46" y="268" font-size="13" fill="#1E293B">f_θ 为固定权重下的表示，不再更新</text>
+<text x="46" y="293" font-size="13" fill="#1E293B">下游：在 z_i 上训线性模型，损失与主干解耦</text><rect x="650" y="55" width="600" height="241" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">这些机制对应的判断</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">机制成立的隐含条件：列间关系可从上下文推断</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">列间关系若只存在于外部知识（如商圈等级），推断不出来</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">视图数 M 增大提升稳定性，不提升信息量</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">M 增大只降低随机性方差，不弥补上下文不足</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">特征质量的上限 = 上下文给出的信息量</text>
+<text x="666" y="243" font-size="13" fill="#1E293B">⇒ 加特征比加视图更有效，但受 p ≤ 500 约束</text>
+<text x="666" y="268" font-size="13" fill="#1E293B">校准问题独立于精度：看 ECE 与分位数覆盖率</text><rect x="30" y="395" width="1220" height="171" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="422" font-size="13.5" font-weight="700" fill="#15803D">门店场景的数值对照</text>
+<text x="46" y="456" font-size="11" fill="#1E293B">场景：A 商圈 60 家店作 support，为 B 商圈 45 家社区店与 30 家写字楼店抽特征</text>
+<text x="46" y="477" font-size="11" fill="#1E293B">做法：K=5 折轮换 + 测试侧用全 A 商圈作 support；特征 5 次前向完成</text>
+<text x="46" y="498" font-size="11" fill="#1E293B">下游：在抽出的特征上训逻辑回归或 GBDT，样本量小但维度固定，过拟合风险低于直接喂原始 180 列</text>
+<text x="46" y="519" font-size="11" fill="#1E293B">验证：必须按商圈留出验证（A → B），不能在同一商圈内随机切分</text>
+<text x="46" y="540" font-size="11" fill="#1E293B">判断：若 B 商圈特征分布明显偏移（可用简单距离或分类器区分 A/B），先查列定义一致性</text><rect x="30" y="590" width="1220" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="617" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="46" y="653" font-size="13" fill="#1E293B">把训练行 token 与测试行 token 直接混用训练下游模型 → 坐标系不一致，线下指标虚高</text>
+<text x="46" y="678" font-size="13" fill="#1E293B">把 M 个视图的平均当作「模型集成」，用它掩盖列定义不一致 → 只是降方差，不改偏差</text>
+<text x="46" y="703" font-size="13" fill="#1E293B">把特征抽取当作空间 embedding 生产 → 它不含位置几何，只含「属性 × 样本」的统计关系</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

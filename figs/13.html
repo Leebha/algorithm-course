@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Node2Vec · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  code,pre{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>Node2Vec · C4 分层技术图解</h1>
+    <p>论文：Grover &amp; Leskovec, "node2vec: Scalable Feature Learning for Networks", KDD 2016。
+    四图递进：整体架构 → 核心模块 → 内部计算与数学机制 → 伪代码与实现细节。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从 DeepWalk 到有偏游走</span>
+      <span class="fig-q">核心问题：<b>Node2Vec 相对 DeepWalk 改了什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="n1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">总体流程与 DeepWalk 相同：随机游走 → Skip-gram；区别在游走带「二阶偏置」(p, q)</text>
+
+      <!-- 输入 -->
+      <rect x="40" y="70" width="220" height="240" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="100" font-size="14.5" font-weight="700" fill="#334155">输入</text>
+      <text x="58" y="132" font-size="12.5" fill="#475569">· 图 G=(V,E)</text>
+      <text x="58" y="156" font-size="12.5" fill="#475569">· 游走长度 l</text>
+      <text x="58" y="180" font-size="12.5" fill="#475569">· 每节点游走 r 次</text>
+      <text x="58" y="204" font-size="12.5" fill="#475569">· 上下文窗口 k</text>
+      <text x="58" y="228" font-size="12.5" fill="#475569">· 嵌入维 d</text>
+      <text x="58" y="252" font-size="12.5" fill="#475569">· 返回参数 p</text>
+      <text x="58" y="276" font-size="12.5" fill="#475569">· 进出参数 q</text>
+
+      <!-- 模块1 -->
+      <rect x="320" y="70" width="270" height="240" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="338" y="100" font-size="14.5" font-weight="700" fill="#0F766E">① 二阶有偏随机游走</text>
+      <text x="338" y="132" font-size="12.5" fill="#134E4A">转移概率由前一节点 t 决定</text>
+      <text x="338" y="158" font-size="12.5" fill="#134E4A">π(v,x) = α_pq(t,x)·w(v,x)</text>
+      <text x="338" y="190" font-size="12.5" fill="#134E4A">α 由 p、q 与距离 d(t,x) 决定</text>
+      <text x="338" y="222" font-size="12.5" fill="#134E4A">BFS↔DFS 连续可调</text>
+      <text x="338" y="252" font-size="12.5" font-weight="700" fill="#B45309">Node2Vec 的核心创新</text>
+
+      <!-- 模块2 -->
+      <rect x="650" y="70" width="260" height="240" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="668" y="100" font-size="14.5" font-weight="700" fill="#0F766E">② Skip-gram</text>
+      <text x="668" y="132" font-size="12.5" fill="#134E4A">窗口 k 内预测上下文节点</text>
+      <text x="668" y="158" font-size="12.5" fill="#134E4A">目标：最大化邻域概率</text>
+      <text x="668" y="190" font-size="12.5" fill="#134E4A">优化：SGD + 负采样</text>
+      <text x="668" y="222" font-size="12.5" fill="#134E4A">与 DeepWalk 相同（负采样替代层次 Softmax）</text>
+
+      <!-- 模块3 -->
+      <rect x="970" y="70" width="270" height="240" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="988" y="100" font-size="14.5" font-weight="700" fill="#15803D">③ 输出与应用</text>
+      <text x="988" y="132" font-size="12.5" fill="#166534">节点嵌入 f: V → R^d</text>
+      <text x="988" y="158" font-size="12.5" fill="#166534">链路预测：边二元算子</text>
+      <text x="988" y="184" font-size="12.5" fill="#166534">（平均/哈达玛/L1/L2）</text>
+      <text x="988" y="216" font-size="12.5" fill="#166534">节点分类、聚类</text>
+
+      <!-- 箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M260,190 L320,190" marker-end="url(#n1)"/>
+        <path d="M590,190 L650,190" marker-end="url(#n1)"/>
+        <path d="M910,190 L970,190" marker-end="url(#n1)"/>
+      </g>
+
+      <!-- 对比 DeepWalk -->
+      <rect x="40" y="340" width="1200" height="270" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="372" font-size="14.5" font-weight="700" fill="#B45309">Node2Vec 与 DeepWalk 对比</text>
+      <line x1="58" y1="382" x2="1222" y2="382" stroke="#FDE68A"/>
+      <g font-size="13" fill="#92400E">
+        <text x="70" y="412" font-weight="700">维度</text><text x="330" y="412" font-weight="700">DeepWalk</text><text x="760" y="412" font-weight="700">Node2Vec</text>
+        <line x1="70" y1="422" x2="1210" y2="422" stroke="#FDE68A"/>
+        <text x="70" y="450">游走偏置</text><text x="330" y="450">无偏（等概率选邻居）</text><text x="760" y="450">二阶有偏 α_pq(t,x)，p/q 可调</text>
+        <text x="70" y="478">采样风格</text><text x="330" y="478">固定</text><text x="760" y="478">BFS↔DFS 连续插值（p、q）</text>
+        <text x="70" y="506">捕捉结构</text><text x="330" y="506">局部邻域</text><text x="760" y="506">同质性（社区）+ 结构等价（角色）</text>
+        <text x="70" y="534">优化</text><text x="330" y="534">层次 Softmax</text><text x="760" y="534">负采样（论文实验）</text>
+        <text x="70" y="562" fill="#64748B">等价关系</text><text x="330" y="562" fill="#64748B">—</text><text x="760" y="562" fill="#64748B">p=1, q=1 时退化为 DeepWalk</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Node2Vec 复用 DeepWalk 的「游走 + Skip-gram」框架，唯一关键改动是二阶偏置游走：用 p（回返）与 q（进出）控制采样在 BFS 与 DFS 之间的偏好。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：搜索偏置 α(p,q) 与负采样 Skip-gram</span>
+      <span class="fig-q">核心问题：<b>p、q 如何控制游走行为</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 左：二阶偏置 -->
+      <g>
+        <rect x="40" y="50" width="620" height="620" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="82" font-size="15" font-weight="700" fill="#334155">搜索偏置 α_pq(t, x)：取决于距离 d(t, x)</text>
+        <text x="58" y="112" font-size="13" fill="#475569">游走到 v 后，下一步 x 的权重由「上一节点 t 到 x 的距离」决定：</text>
+
+        <!-- 三条规则 -->
+        <g>
+          <rect x="58" y="136" width="280" height="120" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+          <text x="76" y="168" font-size="14" font-weight="700" fill="#15803D">d(t,x) = 0</text>
+          <text x="76" y="196" font-size="13" font-weight="700" fill="#B45309">α = 1/p</text>
+          <text x="76" y="222" font-size="12" fill="#166534">返回上一节点（回看）</text>
+          <text x="76" y="244" font-size="12" fill="#64748B">p 小 → 爱回头，游走局部</text>
+
+          <rect x="358" y="136" width="280" height="120" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+          <text x="376" y="168" font-size="14" font-weight="700" fill="#15803D">d(t,x) = 1</text>
+          <text x="376" y="196" font-size="13" font-weight="700" fill="#B45309">α = 1</text>
+          <text x="376" y="222" font-size="12" fill="#166534">t 的邻居（平行探索）</text>
+          <text x="376" y="244" font-size="12" fill="#64748B">基准权重 1</text>
+
+          <rect x="58" y="276" width="580" height="120" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+          <text x="76" y="308" font-size="14" font-weight="700" fill="#B91C1C">d(t,x) = 2</text>
+          <text x="76" y="336" font-size="13" font-weight="700" fill="#B45309">α = 1/q</text>
+          <text x="76" y="362" font-size="12" fill="#991B1B">远离 t 的节点（向外探索）</text>
+          <text x="76" y="384" font-size="12" fill="#991B1B">q 小 → 爱向外走，游走发散（DFS）</text>
+        </g>
+
+        <!-- 图示 -->
+        <circle cx="180" cy="520" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="180" y="526" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">t</text>
+        <circle cx="320" cy="470" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="320" y="476" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">v</text>
+        <circle cx="450" cy="530" r="26" fill="#F0FDF4" stroke="#15803D" stroke-width="2.5"/>
+        <text x="450" y="536" text-anchor="middle" font-size="13" font-weight="700" fill="#15803D">x₁</text>
+        <circle cx="420" cy="410" r="26" fill="#FEF2F2" stroke="#B91C1C" stroke-width="2.5"/>
+        <text x="420" y="416" text-anchor="middle" font-size="13" font-weight="700" fill="#B91C1C">x₂</text>
+        <circle cx="540" cy="460" r="26" fill="#F0FDF4" stroke="#15803D" stroke-width="2.5"/>
+        <text x="540" y="466" text-anchor="middle" font-size="13" font-weight="700" fill="#15803D">x₃</text>
+        <g stroke="#64748B" stroke-width="2">
+          <line x1="205" y1="508" x2="295" y2="478"/>
+          <line x1="340" y1="460" x2="400" y2="520"/>
+          <line x1="340" y1="450" x2="405" y2="425"/>
+          <line x1="340" y1="470" x2="520" y2="460"/>
+        </g>
+        <text x="60" y="590" font-size="12.5" fill="#64748B">x₁、x₃：d(t,x)=1（α=1）；x₂：d(t,x)=2（α=1/q）；返回 t：d(t,t)=0（α=1/p）</text>
+        <text x="60" y="616" font-size="12.5" fill="#64748B">归一化：π(v,x) 除以 Z 得到转移概率 P(x|v)=π(v,x)/Z（示意数据）</text>
+      </g>
+
+      <!-- 右：p/q 语义 -->
+      <g>
+        <rect x="700" y="50" width="540" height="290" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="718" y="82" font-size="14.5" font-weight="700" fill="#0F766E">p、q 的业务语义</text>
+        <text x="718" y="116" font-size="13" fill="#134E4A">· p 大 → 少回看：强调向外探索；p 小 → 多回看：局部微环</text>
+        <text x="718" y="146" font-size="13" fill="#134E4A">· q &gt; 1 → BFS 式：聚焦 t 的局部（结构等价/角色）</text>
+        <text x="718" y="176" font-size="13" fill="#134E4A">· q &lt; 1 → DFS 式：沿社区延伸（同质性/社群）</text>
+        <text x="718" y="210" font-size="12.5" fill="#64748B">BFS：同角色节点向量近（如「各商圈的咖啡店」）</text>
+        <text x="718" y="238" font-size="12.5" fill="#64748B">DFS：同社区节点向量近（如「同一商圈的品牌群」）</text>
+        <text x="718" y="266" font-size="12.5" fill="#64748B">两轴并非互斥，p/q 连续调节二者权衡</text>
+
+        <rect x="700" y="360" width="540" height="310" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="718" y="392" font-size="14.5" font-weight="700" fill="#B45309">负采样 Skip-gram</text>
+        <text x="718" y="424" font-size="13" fill="#92400E">目标（单节点 u）：</text>
+        <text x="718" y="454" font-size="13.5" font-weight="700" fill="#92400E">max  Σ_{nᵢ∈N_S(u)} log P(nᵢ | f(u))</text>
+        <text x="718" y="486" font-size="13" fill="#92400E">条件独立假设：P(N_S(u)|f(u)) = Π P(nᵢ|f(u))</text>
+        <text x="718" y="518" font-size="13" fill="#92400E">特征空间对称：P(nᵢ|f(u)) = exp(f(nᵢ)·f(u)) / Σ_v exp(f(v)·f(u))</text>
+        <text x="718" y="552" font-size="12.5" fill="#92400E">softmax 分母 O(|V|) 过大 → 负采样近似</text>
+        <text x="718" y="580" font-size="12.5" fill="#92400E">SGD 更新 f；输出 f: V → R^d</text>
+        <text x="718" y="612" font-size="12" fill="#64748B">邻域 N_S(u)：游走采样的窗口内节点集合</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>α 表决定游走每一步的权重（回看 1/p、平行 1、向外 1/q）；q&gt;1 偏向 BFS 结构等价，q&lt;1 偏向 DFS 社群同质；训练目标与 DeepWalk 的 Skip-gram 一致但用负采样加速。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算与数值示例 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：一次偏置转移的完整计算</span>
+      <span class="fig-q">核心问题：<b>从 α 到采样概率的具体数值怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：当前节点 v，上一节点 t，候选 x₁/x₂/x₃；p=1，q=0.5（DFS 偏好），边权均为 1（演示用示意数据）</text>
+
+      <!-- 计算表 -->
+      <g>
+        <rect x="40" y="60" width="760" height="380" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="92" font-size="14.5" font-weight="700" fill="#334155">转移概率计算过程</text>
+        <line x1="58" y1="102" x2="782" y2="102" stroke="#CBD5E1"/>
+        <g font-size="13" fill="#475569">
+          <text x="70" y="132" font-weight="700">候选</text>
+          <text x="180" y="132" font-weight="700">d(t,x)</text>
+          <text x="300" y="132" font-weight="700">α_pq</text>
+          <text x="420" y="132" font-weight="700">π=α·w</text>
+          <text x="560" y="132" font-weight="700">P(x|v)=π/Z</text>
+          <text x="700" y="132" font-weight="700">含义</text>
+          <line x1="58" y1="142" x2="782" y2="142" stroke="#CBD5E1"/>
+          <text x="70" y="172">返回 t</text>
+          <text x="180" y="172">0</text>
+          <text x="300" y="172">1/p = 1</text>
+          <text x="420" y="172">1</text>
+          <text x="560" y="172">1/3.5 ≈ 0.286</text>
+          <text x="700" y="172">回看</text>
+          <text x="70" y="202">x₁（t 的邻居）</text>
+          <text x="180" y="202">1</text>
+          <text x="300" y="202">1</text>
+          <text x="420" y="202">1</text>
+          <text x="560" y="202">1/3.5 ≈ 0.286</text>
+          <text x="700" y="202">平行</text>
+          <text x="70" y="232">x₂（远离 t）</text>
+          <text x="180" y="232">2</text>
+          <text x="300" y="232">1/q = 2</text>
+          <text x="420" y="232">2</text>
+          <text x="560" y="232">2/3.5 ≈ 0.571</text>
+          <text x="700" y="232">向外</text>
+          <text x="70" y="262">x₃（t 的邻居）</text>
+          <text x="180" y="262">1</text>
+          <text x="300" y="262">1</text>
+          <text x="420" y="262">1</text>
+          <text x="560" y="262">1/3.5 ≈ 0.286</text>
+          <text x="700" y="262">平行</text>
+          <text x="70" y="292" font-weight="700" fill="#B91C1C">合计 Z</text>
+          <text x="300" y="292" font-weight="700" fill="#B91C1C">—</text>
+          <text x="420" y="292" font-weight="700" fill="#B91C1C">5</text>
+          <text x="560" y="292" font-weight="700" fill="#B91C1C">1.0</text>
+          <text x="700" y="292" fill="#64748B">归一化</text>
+        </g>
+        <text x="58" y="336" font-size="12.5" fill="#64748B">q=0.5 → 向外走的权重翻倍（1/q=2），游走倾向 DFS 式探索</text>
+        <text x="58" y="362" font-size="12.5" fill="#64748B">若 q=2：向外权重 0.5，游走倾向 BFS 式局部聚焦</text>
+        <text x="58" y="388" font-size="12.5" fill="#64748B">p、q 在游走前预计算 π，用别名采样（Alias Sampling）O(1) 抽样</text>
+      </g>
+
+      <!-- 右侧：直觉 -->
+      <g>
+        <rect x="840" y="60" width="400" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="858" y="92" font-size="14.5" font-weight="700" fill="#15803D">p、q 的直觉总结</text>
+        <text x="858" y="128" font-size="13" fill="#166534">q &lt; 1（本例）：游走爱走远</text>
+        <text x="858" y="158" font-size="13" fill="#166534">→ 同社区/同品类节点共现多</text>
+        <text x="858" y="194" font-size="13" fill="#166534">q &gt; 1：游走爱留在局部</text>
+        <text x="858" y="224" font-size="13" fill="#166534">→ 同角色节点共现多</text>
+        <text x="858" y="260" font-size="13" fill="#166534">p 小：爱回头 → 强化局部结构</text>
+        <text x="858" y="290" font-size="13" fill="#166534">p 大：不回看 → 更全局</text>
+        <text x="858" y="330" font-size="12.5" fill="#64748B">业务选参：想找「同类品牌对标」用 q&gt;1；</text>
+        <text x="858" y="356" font-size="12.5" fill="#64748B">想找「同商圈生态伙伴」用 q&lt;1</text>
+        <text x="858" y="382" font-size="12.5" fill="#64748B">两组 p、q 嵌入可拼接使用</text>
+      </g>
+
+      <!-- 链路预测算子 -->
+      <rect x="40" y="470" width="1200" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="502" font-size="14.5" font-weight="700" fill="#0F766E">链路预测的边二元算子（论文 Table 3）</text>
+      <line x1="58" y1="512" x2="1222" y2="512" stroke="#99F6E4"/>
+      <g font-size="13" fill="#134E4A">
+        <text x="70" y="544" font-weight="700">算子</text><text x="330" y="544" font-weight="700">定义</text><text x="760" y="544" font-weight="700">语义（品牌关系）</text>
+        <line x1="70" y1="554" x2="1210" y2="554" stroke="#99F6E4"/>
+        <text x="70" y="584">平均</text><text x="330" y="584">(f(u)+f(v))/2</text><text x="760" y="584">两品牌综合画像</text>
+        <text x="70" y="614">哈达玛积</text><text x="330" y="614">f(u)⊙f(v)</text><text x="760" y="614">逐维交互强度（论文实验最佳）</text>
+        <text x="70" y="644">加权 L1</text><text x="330" y="644">|f(u)−f(v)|</text><text x="760" y="644">差异幅值</text>
+        <text x="70" y="672">加权 L2</text><text x="330" y="672">(f(u)−f(v))²</text><text x="760" y="672">差异平方（放大悬殊）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>数值示例展示 α→π→归一化的完整计算；q&lt;1 向外权重翻倍；边预测用二元算子把两个节点向量合成边向量再分类。数值均为演示用示意数据。</div>
+  </div>
+
+  <!-- ============ 图 4 · 伪代码与实现细节 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 实现细节：论文算法、复杂度与超参</span>
+      <span class="fig-q">核心问题：<b>Node2Vec 怎么落地、代价多少</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 伪代码 -->
+      <g>
+        <rect x="40" y="50" width="560" height="430" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
+        <text x="58" y="86" font-size="14" font-weight="700" fill="#93C5FD">node2vec（Grover &amp; Leskovec, KDD 2016）</text>
+        <text x="58" y="122" font-size="12.5" fill="#E2E8F0">输入：图 G(V,E)；维 d；每节点游走 r 次；</text>
+        <text x="58" y="146" font-size="12.5" fill="#E2E8F0">      游走长度 l；上下文 k；返回 p；进出 q</text>
+        <text x="58" y="176" font-size="12.5" fill="#E2E8F0">输出：嵌入 f: V → R^d</text>
+        <text x="58" y="214" font-size="12.5" fill="#E2E8F0">1:  预处理：对每条边 (v,x) 计算 π(v,x)</text>
+        <text x="78" y="242" font-size="12.5" fill="#E2E8F0">    = α_pq(t,x)·w(v,x)，建别名采样表</text>
+        <text x="58" y="276" font-size="12.5" fill="#E2E8F0">2:  for i = 1 … r do</text>
+        <text x="78" y="304" font-size="12.5" fill="#E2E8F0">3:    for u ∈ V do</text>
+        <text x="98" y="332" font-size="12.5" fill="#E2E8F0">4:      walk = node2vecWalk(G, u, l)</text>
+        <text x="98" y="360" font-size="12.5" fill="#E2E8F0">5:      Skip-gram(k, walk, d)（负采样）</text>
+        <text x="58" y="396" font-size="12.5" fill="#E2E8F0">6:  return f</text>
+        <text x="58" y="432" font-size="12.5" fill="#E2E8F0">node2vecWalk：每一步用别名采样按 π 抽下一节点</text>
+        <text x="58" y="458" font-size="11.5" fill="#64748B">关键：转移概率在游走前一次性预处理，训练可并行</text>
+      </g>
+
+      <!-- 复杂度与超参 -->
+      <g>
+        <rect x="640" y="50" width="600" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="658" y="82" font-size="14.5" font-weight="700" fill="#0F766E">复杂度</text>
+        <text x="658" y="114" font-size="13" fill="#134E4A">预处理：O(|E|)（每条边算 α·w）</text>
+        <text x="658" y="142" font-size="13" fill="#134E4A">游走模拟：O(r·l·|V|)，别名采样 O(1)/步</text>
+        <text x="658" y="170" font-size="13" fill="#134E4A">整体近线性，可扩展百万节点级图</text>
+        <text x="658" y="198" font-size="12.5" fill="#64748B">论文实验：d=128，多图 F1 优于 DeepWalk 基线</text>
+
+        <rect x="640" y="270" width="600" height="210" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="658" y="302" font-size="14.5" font-weight="700" fill="#B45309">超参数与调参建议</text>
+        <g font-size="13" fill="#92400E">
+          <text x="658" y="332">· p、q 是核心：p=1, q=1 退化为 DeepWalk</text>
+          <text x="658" y="358">· q&lt;1 重社区同质；q&gt;1 重结构角色</text>
+          <text x="658" y="384">· l、r、k：语义同 DeepWalk（l≈40, r≈10, k≈10）</text>
+          <text x="658" y="410">· 网格搜索 p、q ∈ {0.25, 0.5, 1, 2, 4}</text>
+          <text x="658" y="436">· 与 GNN 结合：嵌入可作节点特征输入</text>
+        </g>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="640" y="500" width="600" height="170" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="658" y="532" font-size="14.5" font-weight="700" fill="#B91C1C">局限与演进</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="658" y="562">· 仍是纯结构：不直接利用节点/边属性</text>
+        <text x="658" y="588">· 游走采样与 Skip-gram 分两阶段，非端到端</text>
+        <text x="658" y="614">· 嵌入对超参 p、q 敏感，需调参</text>
+        <text x="658" y="640">· 演进：LINE → 谱方法 → GCN/GAT（端到端）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>实现分两阶段（预处理 π + 游走 + Skip-gram）；复杂度近线性；p、q 是业务语义开关——社区或角色二选一或拼接。伪代码按论文算法结构归纳。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>Node2Vec 在 DeepWalk 基础上用二阶偏置 α_pq(t,x)（回看 1/p、平行 1、向外 1/q）实现 BFS↔DFS 连续调节；p=1,q=1 即 DeepWalk；复杂度近线性；链路预测用平均/哈达玛/L1/L2 二元算子合成边向量。
+  </div>
+
+</div>
+</body>
+</html>

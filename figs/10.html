@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型评估指标 · 技术图解（MAE/MSE/AUC/LogLoss/Calibration）</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  code,pre{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>模型评估指标 · 技术图解（MAE / MSE / AUC / LogLoss / Calibration）</h1>
+    <p>四图递进：<b>回归指标 → 分类指标 → 排序/概率指标 → 概率校准</b>。
+    配色统一：#1D4ED8 结构、#0F766E 数据流、#B45309 数学量、#15803D 好、#B91C1C 差。</p>
+  </div>
+
+  <!-- ============ 图 1 · 回归指标 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">回归指标：MAE、MSE、RMSE、R²</span>
+      <span class="fig-q">核心问题：<b>连续预测用什么指标衡量误差与解释力</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">核心定义（n 个样本，yᵢ 真实值，ŷᵢ 预测值）</text>
+
+      <g>
+        <rect x="40" y="60" width="290" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="58" y="92" font-size="14.5" font-weight="700" fill="#0F766E">MAE 平均绝对误差</text>
+        <text x="58" y="124" font-size="13.5" font-weight="700" fill="#B45309">MAE = (1/n)·Σ|yᵢ − ŷᵢ|</text>
+        <text x="58" y="156" font-size="12.5" fill="#134E4A">误差取绝对值，单位与 y 相同</text>
+        <text x="58" y="182" font-size="12.5" fill="#134E4A">对异常值不敏感（线性惩罚）</text>
+        <text x="58" y="208" font-size="12.5" fill="#64748B">业务语义直观：平均偏差多少</text>
+
+        <rect x="355" y="60" width="290" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="373" y="92" font-size="14.5" font-weight="700" fill="#0F766E">MSE 均方误差</text>
+        <text x="373" y="124" font-size="13.5" font-weight="700" fill="#B45309">MSE = (1/n)·Σ(yᵢ − ŷᵢ)²</text>
+        <text x="373" y="156" font-size="12.5" fill="#134E4A">平方惩罚，单位是 y²</text>
+        <text x="373" y="182" font-size="12.5" fill="#B91C1C">对异常值非常敏感（放大误差）</text>
+        <text x="373" y="208" font-size="12.5" fill="#64748B">可微，常作为训练损失</text>
+
+        <rect x="670" y="60" width="290" height="190" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="688" y="92" font-size="14.5" font-weight="700" fill="#0F766E">RMSE 均方根误差</text>
+        <text x="688" y="124" font-size="13.5" font-weight="700" fill="#B45309">RMSE = √MSE</text>
+        <text x="688" y="156" font-size="12.5" fill="#134E4A">单位回到与 y 相同</text>
+        <text x="688" y="182" font-size="12.5" fill="#134E4A">仍保留平方惩罚的异常值敏感</text>
+        <text x="688" y="208" font-size="12.5" fill="#64748B">MSE 的「可读单位」版本</text>
+
+        <rect x="985" y="60" width="255" height="190" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="1003" y="92" font-size="14.5" font-weight="700" fill="#15803D">R² 决定系数</text>
+        <text x="1003" y="124" font-size="13.5" font-weight="700" fill="#B45309">R² = 1 − SS_res/SS_tot</text>
+        <text x="1003" y="156" font-size="12.5" fill="#166534">模型解释目标方差的占比</text>
+        <text x="1003" y="182" font-size="12.5" fill="#166534">1=完美；0=等同均值基线</text>
+        <text x="1003" y="208" font-size="12.5" fill="#B91C1C">可为负（模型差于均值）</text>
+      </g>
+
+      <!-- 对比表 -->
+      <rect x="40" y="280" width="1200" height="200" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="312" font-size="14" font-weight="700" fill="#334155">回归指标对比</text>
+      <line x1="58" y1="322" x2="1222" y2="322" stroke="#CBD5E1"/>
+      <text x="70" y="352" font-size="12.5" font-weight="700" fill="#334155">指标</text>
+      <text x="270" y="352" font-size="12.5" font-weight="700" fill="#334155">单位</text>
+      <text x="470" y="352" font-size="12.5" font-weight="700" fill="#334155">异常值敏感度</text>
+      <text x="740" y="352" font-size="12.5" font-weight="700" fill="#334155">典型用途</text>
+      <text x="1020" y="352" font-size="12.5" font-weight="700" fill="#334155">业务场景</text>
+      <line x1="58" y1="362" x2="1222" y2="362" stroke="#CBD5E1"/>
+      <g font-size="12.5" fill="#475569">
+        <text x="70" y="392">MAE</text><text x="270" y="392">与 y 相同</text><text x="470" y="392">低（线性惩罚）</text><text x="740" y="392">平均偏差、异常少的数据</text><text x="1020" y="392">客流偏差审计</text>
+        <text x="70" y="420">MSE/RMSE</text><text x="270" y="420">y / y²</text><text x="470" y="420">高（平方惩罚）</text><text x="740" y="420">训练损失、惩罚大误差</text><text x="1020" y="420">调参与基准对比</text>
+        <text x="70" y="448">R²</text><text x="270" y="448">无量纲</text><text x="470" y="448">中等</text><text x="740" y="448">解释力、跨模型比较</text><text x="1020" y="420" fill="#ffffff"></text>
+      </g>
+      <text x="1020" y="448" font-size="12.5" fill="#475569">模型报告与解读</text>
+      <text x="70" y="466" font-size="12" fill="#64748B">建议：回归任务至少同时报告 MAE 与 RMSE——MAE 反映平均偏差，RMSE 反映是否存在大误差（异常样本）。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>MAE 稳健但不可微处不平滑；MSE/RMSE 放大异常值；R² 是解释力相对指标；组合报告更完整。</div>
+  </div>
+
+  <!-- ============ 图 2 · 分类指标 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">分类指标：混淆矩阵、Accuracy、Precision、Recall、F1</span>
+      <span class="fig-q">核心问题：<b>二分类的判对判错如何分解，各指标何时使用</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 混淆矩阵 -->
+      <rect x="40" y="60" width="420" height="420" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="92" font-size="14.5" font-weight="700" fill="#334155">混淆矩阵（二分类）</text>
+      <line x1="58" y1="102" x2="442" y2="102" stroke="#CBD5E1"/>
+      <rect x="120" y="120" width="140" height="130" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="138" y="160" font-size="15" font-weight="700" fill="#15803D">TP</text>
+      <text x="138" y="188" font-size="12" fill="#166534">真阳</text>
+      <text x="138" y="212" font-size="11.5" fill="#64748B">预测1，实际1</text>
+      <rect x="280" y="120" width="140" height="130" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="298" y="160" font-size="15" font-weight="700" fill="#B91C1C">FP</text>
+      <text x="298" y="188" font-size="12" fill="#991B1B">假阳</text>
+      <text x="298" y="212" font-size="11.5" fill="#64748B">预测1，实际0</text>
+      <rect x="120" y="270" width="140" height="130" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="138" y="310" font-size="15" font-weight="700" fill="#B91C1C">FN</text>
+      <text x="138" y="338" font-size="12" fill="#991B1B">假阴</text>
+      <text x="138" y="362" font-size="11.5" fill="#64748B">预测0，实际1</text>
+      <rect x="280" y="270" width="140" height="130" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="298" y="310" font-size="15" font-weight="700" fill="#15803D">TN</text>
+      <text x="298" y="338" font-size="12" fill="#166534">真阴</text>
+      <text x="298" y="362" font-size="11.5" fill="#64748B">预测0，实际0</text>
+      <text x="58" y="430" font-size="12.5" fill="#64748B">门店示例：1=达标店，0=不达标店</text>
+
+      <!-- 指标 -->
+      <g>
+        <rect x="500" y="60" width="360" height="120" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="518" y="92" font-size="14" font-weight="700" fill="#0F766E">Accuracy 准确率</text>
+        <text x="518" y="122" font-size="13" font-weight="700" fill="#B45309">Acc = (TP+TN) / n</text>
+        <text x="518" y="150" font-size="12" fill="#134E4A">总体正确比例；类别不平衡时失真（全预测多数类也高）</text>
+
+        <rect x="890" y="60" width="350" height="120" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="908" y="92" font-size="14" font-weight="700" fill="#0F766E">Precision 精确率</text>
+        <text x="908" y="122" font-size="13" font-weight="700" fill="#B45309">P = TP/(TP+FP)</text>
+        <text x="908" y="150" font-size="12" fill="#134E4A">预测为1中真的比例；误报代价高时关注（如错开店）</text>
+
+        <rect x="500" y="200" width="360" height="120" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="518" y="232" font-size="14" font-weight="700" fill="#0F766E">Recall 召回率</text>
+        <text x="518" y="262" font-size="13" font-weight="700" fill="#B45309">R = TP/(TP+FN)</text>
+        <text x="518" y="290" font-size="12" fill="#134E4A">实际1中被找到的比例；漏检代价高时关注</text>
+
+        <rect x="890" y="200" width="350" height="120" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="908" y="232" font-size="14" font-weight="700" fill="#15803D">F1 分数</text>
+        <text x="908" y="262" font-size="13" font-weight="700" fill="#B45309">F1 = 2PR/(P+R)</text>
+        <text x="908" y="290" font-size="12" fill="#166534">精确率与召回率的调和平均；不平衡分类首选</text>
+      </g>
+
+      <!-- 选择指引 -->
+      <rect x="500" y="340" width="740" height="140" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="518" y="372" font-size="14" font-weight="700" fill="#B45309">业务选择指引（开店场景）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="518" y="400">· 正负样本均衡、只需总体水平 → Accuracy</text>
+        <text x="518" y="424">· 宁可错过也不乱开（误开成本高）→ 高 Precision</text>
+        <text x="518" y="448">· 好店不能漏（漏判成本高）→ 高 Recall</text>
+        <text x="518" y="472">· 类别不平衡、需平衡 → F1 / 结合业务权重的指标</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>混淆矩阵四格是一切分类指标的基础；Precision 管「判准」，Recall 管「找全」，F1 做平衡；类别不平衡时 Accuracy 会误导。</div>
+  </div>
+
+  <!-- ============ 图 3 · AUC-ROC 与 LogLoss ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">排序与概率指标：ROC / AUC、LogLoss</span>
+      <span class="fig-q">核心问题：<b>如何评估模型对样本的排序能力与概率质量</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- ROC 曲线 -->
+      <g>
+        <text x="40" y="40" font-size="15" font-weight="700" fill="#1E3A8A">ROC 曲线与 AUC</text>
+        <rect x="40" y="60" width="560" height="500" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="560" y2="520" stroke="#334155" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="110" y2="120" stroke="#334155" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="560" y2="120" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6,4"/>
+        <text x="330" y="545" font-size="12.5" fill="#64748B">FPR（1 − 特异度）→</text>
+        <text x="30" y="330" font-size="12.5" fill="#64748B" transform="rotate(-90 30,330)">TPR（召回率）→</text>
+        <path d="M110,520 C180,470 240,400 320,330 C400,250 470,180 560,140" stroke="#1D4ED8" stroke-width="3" fill="none"/>
+        <path d="M110,520 C180,470 240,400 320,330 C400,250 470,180 560,140 L560,520 Z" fill="#1D4ED8" opacity="0.12"/>
+        <text x="430" y="330" font-size="12.5" font-weight="700" fill="#1D4ED8">AUC = 曲线下面积</text>
+        <text x="430" y="352" font-size="12" fill="#64748B">0.5 随机 / 1.0 完美</text>
+        <text x="580" y="180" font-size="12" fill="#B91C1C">对角线 = 随机</text>
+      </g>
+
+      <!-- 关键定义 -->
+      <g>
+        <rect x="640" y="60" width="600" height="150" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="658" y="92" font-size="14.5" font-weight="700" fill="#0F766E">ROC 的两个轴</text>
+        <text x="658" y="122" font-size="13" fill="#134E4A">TPR = TP/(TP+FN)（召回率，找全能力）</text>
+        <text x="658" y="148" font-size="13" fill="#134E4A">FPR = FP/(FP+TN)（误报率）</text>
+        <text x="658" y="176" font-size="12.5" fill="#64748B">不同阈值下 (FPR, TPR) 连成曲线 → 与阈值无关</text>
+
+        <rect x="640" y="230" width="600" height="150" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="658" y="262" font-size="14.5" font-weight="700" fill="#15803D">AUC 的解读</text>
+        <text x="658" y="292" font-size="13" fill="#166534">随机取一个正样本、一个负样本，模型把正样本排前面的概率</text>
+        <text x="658" y="318" font-size="13" fill="#166534">0.5=随机；&gt;0.9=强区分；1.0=完美</text>
+        <text x="658" y="344" font-size="12.5" fill="#64748B">类别不平衡下比 Accuracy 稳健</text>
+
+        <rect x="640" y="400" width="600" height="160" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+        <text x="658" y="432" font-size="14.5" font-weight="700" fill="#B91C1C">LogLoss（对数损失）</text>
+        <text x="658" y="462" font-size="13" font-weight="700" fill="#B45309">LL = −(1/n)·Σ[yᵢ·log(pᵢ) + (1−yᵢ)·log(1−pᵢ)]</text>
+        <text x="658" y="492" font-size="13" fill="#991B1B">pᵢ：模型输出的概率；惩罚「自信地犯错」</text>
+        <text x="658" y="518" font-size="12.5" fill="#991B1B">对 p 极端（0或1）且判错 → 损失趋于无穷</text>
+        <text x="658" y="544" font-size="12.5" fill="#64748B">评估的是概率质量，不只是排序</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>AUC 衡量排序能力（与阈值无关、不平衡稳健）；LogLoss 衡量概率质量（惩罚过度自信的错误）。AUC 高 ≠ LogLoss 低，二者互补。</div>
+  </div>
+
+  <!-- ============ 图 4 · 概率校准 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">概率校准：Calibration 曲线与 Brier Score</span>
+      <span class="fig-q">核心问题：<b>预测概率是否可信，如何度量与修正</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 校准曲线 -->
+      <g>
+        <text x="40" y="40" font-size="15" font-weight="700" fill="#1E3A8A">校准曲线（Reliability Diagram）</text>
+        <rect x="40" y="60" width="560" height="500" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="560" y2="520" stroke="#334155" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="110" y2="120" stroke="#334155" stroke-width="1.5"/>
+        <line x1="110" y1="520" x2="560" y2="120" stroke="#15803D" stroke-width="2" stroke-dasharray="6,4"/>
+        <text x="330" y="545" font-size="12.5" fill="#64748B">预测概率 →</text>
+        <text x="30" y="330" font-size="12.5" fill="#64748B" transform="rotate(-90 30,330)">实际频率 →</text>
+        <!-- 欠校准示例：系统偏低 -->
+        <path d="M110,520 C220,500 360,450 560,320" stroke="#B45309" stroke-width="3" fill="none"/>
+        <text x="360" y="430" font-size="12.5" font-weight="700" fill="#B45309">模型A：预测偏高</text>
+        <text x="360" y="452" font-size="12" fill="#92400E">（实际频率 &lt; 预测概率）</text>
+        <!-- 过校准示例 -->
+        <path d="M110,520 C200,430 320,260 560,120" stroke="#1D4ED8" stroke-width="3" fill="none"/>
+        <text x="160" y="300" font-size="12.5" font-weight="700" fill="#1D4ED8">模型B：预测偏低</text>
+        <text x="160" y="322" font-size="12" fill="#1E3A8A">（实际频率 &gt; 预测概率）</text>
+        <text x="420" y="190" font-size="12.5" font-weight="700" fill="#15803D">45°线 = 完美校准</text>
+      </g>
+
+      <g>
+        <rect x="640" y="60" width="600" height="150" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="658" y="92" font-size="14.5" font-weight="700" fill="#0F766E">校准的含义</text>
+        <text x="658" y="122" font-size="13" fill="#134E4A">预测概率 p=0.8 的样本，实际约有 80% 为正例 → 概率可信</text>
+        <text x="658" y="148" font-size="13" fill="#134E4A">校准 ≠ 区分度：AUC 高也可能系统偏差概率（如全部×2−0.1）</text>
+        <text x="658" y="176" font-size="12.5" fill="#64748B">业务影响：用概率做资源分配、风险阈值时校准很关键</text>
+
+        <rect x="640" y="230" width="600" height="150" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="658" y="262" font-size="14.5" font-weight="700" fill="#15803D">Brier Score（布赖尔分数）</text>
+        <text x="658" y="292" font-size="13" font-weight="700" fill="#B45309">BS = (1/n)·Σ(pᵢ − yᵢ)²</text>
+        <text x="658" y="318" font-size="13" fill="#166534">概率预测与真实标签的均方误差</text>
+        <text x="658" y="344" font-size="12.5" fill="#166534">同时惩罚不校准与不准确；越低越好（0~1）</text>
+
+        <rect x="640" y="400" width="600" height="160" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="658" y="432" font-size="14.5" font-weight="700" fill="#B45309">校准修正方法</text>
+        <text x="658" y="462" font-size="13" fill="#92400E">Platt Scaling（Platt 缩放）：在模型输出上拟合逻辑回归</text>
+        <text x="658" y="488" font-size="13" fill="#92400E">Isotonic Regression（保序回归）：非参数单调映射</text>
+        <text x="658" y="516" font-size="12.5" fill="#92400E">校验样本必须独立（不能用训练集测校准）</text>
+        <text x="658" y="542" font-size="12.5" fill="#64748B">树模型概率常系统性偏差 → 上线前建议校准</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>校准曲线离 45° 线越近越好；Brier Score 同时衡量准确与校准；Platt/保序回归可在线下修正概率偏差。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>评估指标按任务分层——回归看 MAE/MSE/R²，分类看混淆矩阵类指标，排序看 AUC，概率质量看 LogLoss/Brier；先明确业务决策依赖「排序」「阈值」还是「概率」，再选指标。
+  </div>
+
+</div>
+</body>
+</html>

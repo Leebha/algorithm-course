@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>预训练与微调 Pretrain-Finetune · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>预训练与微调 Pretrain-Finetune · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 43 期。两阶段范式——先在大规模通用数据上学通用表示，再在下游小数据上微调适配任务。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体范式 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体范式：预训练 → 微调 两阶段</span>
+      <span class="fig-q">核心问题：<b>为什么不直接在任务数据上训练</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 预训练阶段 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">阶段一：预训练（Pretrain）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="125" fill="#B45309" font-weight="700">数据：大规模无标注/弱标注数据</text>
+        <text x="60" y="155">· BERT：维基百科 + BookCorpus（16GB文本）</text>
+        <text x="60" y="180">· ViT：ImageNet（1400万张图）</text>
+        <text x="60" y="205">· 你的场景：8000万POI + 100万AOI</text>
+        <text x="60" y="245" fill="#B45309" font-weight="700">任务：自监督学习（不需要人工标注）</text>
+        <text x="60" y="275">· BERT：Masked Language Model（遮词预测）</text>
+        <text x="60" y="300">· 你的场景：品牌共现预测 / 位置-品牌匹配</text>
+        <text x="60" y="340" fill="#B45309" font-weight="700">产出：基础模型权重</text>
+        <text x="60" y="370">· 模型已经学到了"通用表示"</text>
+        <text x="60" y="395">· BERT 学到了语言规律</text>
+        <text x="60" y="420">· 你的模型学到了"位置-品牌"的通用关系</text>
+        <text x="60" y="460" fill="#B45309" font-weight="700">特点：</text>
+        <text x="60" y="490">· 数据量大、算力大、时间长</text>
+        <text x="60" y="515">· 只做一次，所有人共用</text>
+        <text x="60" y="540">· 类比：读了四年大学，学了通用知识</text>
+      </g>
+
+      <!-- 微调阶段 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">阶段二：微调（Finetune）</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="125" fill="#B45309" font-weight="700">数据：下游任务的小数据（有标注）</text>
+        <text x="670" y="155">· BERT分类：几千条标注文本</text>
+        <text x="670" y="180">· 你的场景：几千家门店的真实CVR数据</text>
+        <text x="670" y="220" fill="#B45309" font-weight="700">任务：在预训练模型上加一个任务头</text>
+        <text x="670" y="250">· 分类：加一个分类头（MLP）</text>
+        <text x="670" y="275">· 回归：加一个回归头</text>
+        <text x="670" y="300">· 你的场景：加一个CVR预测头</text>
+        <text x="670" y="340" fill="#B45309" font-weight="700">训练：在小数据上继续训练</text>
+        <text x="670" y="370">· 学习率比预训练小 10 倍</text>
+        <text x="670" y="395">· 轮次少（几轮就收敛）</text>
+        <text x="670" y="420">· 可以冻结大部分层，只训练最后几层</text>
+        <text x="670" y="460" fill="#B45309" font-weight="700">特点：</text>
+        <text x="670" y="490">· 数据量小、算力小、快</text>
+        <text x="670" y="515">· 每个业务场景做一次</text>
+        <text x="670" y="540">· 类比：入职后岗前培训，学岗位技能</text>
+        <text x="670" y="580" fill="#15803D" font-weight="700">→ 预训练学通用，微调学专用。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>预训练在大数据上学通用表示（只做一次），微调在小数据上适配具体任务（每个场景做一次）；类比：大学教育 vs 岗前培训。</div>
+  </div>
+
+  <!-- ============ 图 2 · 微调策略 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：三种微调策略</span>
+      <span class="fig-q">核心问题：<b>预训练模型的参数，哪些要改，哪些不动</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 三种策略 -->
+      <rect x="40" y="50" width="380" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#15803D">① 全量微调</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="125">· 所有层都参与训练</text>
+        <text x="60" y="150">· 预训练权重 + 任务头一起更新</text>
+        <text x="60" y="190" fill="#B45309" font-weight="700">优点：</text>
+        <text x="60" y="215">· 效果最好</text>
+        <text x="60" y="240">· 模型完全适配下游任务</text>
+        <text x="60" y="275" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="60" y="300">· 参数量大，需要显存多</text>
+        <text x="60" y="325">· 小数据容易过拟合</text>
+        <text x="60" y="350">· 每个任务存一份完整模型</text>
+        <text x="60" y="390" fill="#15803D" font-weight="700">适用：</text>
+        <text x="60" y="415">· 数据量充足（>1万样本）</text>
+        <text x="60" y="440">· 任务和预训练差异大</text>
+      </g>
+
+      <rect x="450" y="50" width="380" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="470" y="85" font-size="14" font-weight="700" fill="#B45309">② 部分微调</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="470" y="125">· 冻结底层，只训顶层</text>
+        <text x="470" y="150">· 底层是通用特征，顶层是任务相关</text>
+        <text x="470" y="190" fill="#B45309" font-weight="700">为什么：</text>
+        <text x="470" y="215">· 底层学的是通用模式</text>
+        <text x="470" y="240">　（BERT底层学语法，你的底层学空间结构）</text>
+        <text x="470" y="265">· 顶层才是任务相关的</text>
+        <text x="470" y="300" fill="#B45309" font-weight="700">做法：</text>
+        <text x="470" y="325">· 冻结前 80% 层</text>
+        <text x="470" y="350">· 只训练最后 20% + 任务头</text>
+        <text x="470" y="385" fill="#15803D" font-weight="700">优点：</text>
+        <text x="470" y="410">· 省显存、训练快</text>
+        <text x="470" y="435">· 小数据不容易过拟合</text>
+        <text x="470" y="470" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="470" y="495">· 效果不如全量微调</text>
+        <text x="470" y="520">· 底层可能不适合新任务</text>
+      </g>
+
+      <rect x="860" y="50" width="380" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="880" y="85" font-size="14" font-weight="700" fill="#0F766E">③ 冻结特征提取</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="880" y="125">· 整个预训练模型冻结</text>
+        <text x="880" y="150">· 只训练任务头（MLP）</text>
+        <text x="880" y="190" fill="#B45309" font-weight="700">做法：</text>
+        <text x="880" y="215">· 预训练模型当特征提取器</text>
+        <text x="880" y="240">· 把输出向量拿出来，喂给一个简单的MLP</text>
+        <text x="880" y="265">· 只训练这个MLP</text>
+        <text x="880" y="300" fill="#B45309" font-weight="700">优点：</text>
+        <text x="880" y="325">· 最快、最省算力</text>
+        <text x="880" y="350">· 一个预训练模型服务多个任务</text>
+        <text x="880" y="385" fill="#B91C1C" font-weight="700">缺点：</text>
+        <text x="880" y="410">· 效果最差</text>
+        <text x="880" y="435">· 预训练模型不匹配新任务时很差</text>
+        <text x="880" y="470" fill="#15803D" font-weight="700">适用：</text>
+        <text x="880" y="495">· 数据极少（几百样本）</text>
+        <text x="880" y="520">· 快速 baseline 验证</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>全量微调（效果好但贵）→ 部分微调（平衡）→ 冻结特征提取（快但效果差）；数据越多越应该全量微调。</div>
+  </div>
+
+  <!-- ============ 图 3 · 预训练任务 vs 微调任务 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：预训练任务 vs 微调任务</span>
+      <span class="fig-q">核心问题：<b>预训练到底在学什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- BERT例子 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">BERT 的预训练任务</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="125" fill="#B45309" font-weight="700">任务1：Masked Language Model (MLM)</text>
+        <text x="60" y="155">· 输入：把句子中 15% 的词遮住（[MASK]）</text>
+        <text x="60" y="180">· 例："猫 [MASK] 老鼠" → 预测"追"</text>
+        <text x="60" y="205">· 模型必须理解上下文才能猜</text>
+        <text x="60" y="230">· 强制模型学到语言规律</text>
+        <text x="60" y="270" fill="#B45309" font-weight="700">任务2：Next Sentence Prediction (NSP)</text>
+        <text x="60" y="300">· 输入：两个句子A和B</text>
+        <text x="60" y="325">· 预测：B是不是A的下一句</text>
+        <text x="60" y="350">· 让模型学到句子间关系</text>
+        <text x="60" y="390" fill="#B45309" font-weight="700">为什么这样设计：</text>
+        <text x="60" y="420">· 不需要人工标注（自己造标签）</text>
+        <text x="60" y="445">· 逼着模型理解语言，而不是背答案</text>
+        <text x="60" y="470">· 预训练完，模型已经"懂语言了"</text>
+        <text x="60" y="500" fill="#15803D" font-weight="700">→ 预训练 = 自监督学习，自己造标签。</text>
+      </g>
+
+      <!-- 你的场景 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">你的场景：位置-品牌模型的预训练</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="125" fill="#B45309" font-weight="700">预训练任务（自监督）：</text>
+        <text x="670" y="155">· 任务1：品牌共现预测</text>
+        <text x="670" y="180">　输入：位置A周边品牌列表</text>
+        <text x="670" y="205">　遮住一个品牌，预测它是什么</text>
+        <text x="670" y="230">　→ 模型学到"什么品牌通常在一起"</text>
+        <text x="670" y="260">· 任务2：位置-品牌匹配预测</text>
+        <text x="670" y="285">　输入：位置特征 + 品牌Embedding</text>
+        <text x="670" y="310">　预测：这个品牌在这个位置会不会开店</text>
+        <text x="670" y="335">　→ 模型学到"什么位置适合什么品牌"</text>
+        <text x="670" y="370" fill="#B45309" font-weight="700">微调任务（有监督）：</text>
+        <text x="670" y="400">· 在预训练模型上加一个CVR预测头</text>
+        <text x="670" y="425">· 用几千家门店的真实转化率数据训练</text>
+        <text x="670" y="450">· 预测：某品牌在某位置的转化率</text>
+        <text x="670" y="490" fill="#B45309" font-weight="700">关键：</text>
+        <text x="670" y="520">· 预训练用8000万POI（无标注）</text>
+        <text x="670" y="545">· 微调用几千家门店（有标注）</text>
+        <text x="670" y="570">· 小数据 + 预训练 = 好效果</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>预训练是自监督学习（自己造标签），微调是有监督学习（人工标注）；预训练学通用，微调学专用。</div>
+  </div>
+
+  <!-- ============ 图 4 · 门店场景 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：在可计算开店体系中的位置</span>
+      <span class="fig-q">核心问题：<b>预训练-微调怎么落地到你的项目</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <rect x="40" y="50" width="1200" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">可计算开店模型的预训练-微调落地路线</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="125" fill="#B91C1C" font-weight="700">第一步：预训练（一次性，用全量数据）</text>
+        <text x="60" y="155">· 数据：8000万POI + 100万AOI + 品牌共现关系</text>
+        <text x="60" y="180">· 任务：品牌共现预测 + 位置-品牌匹配</text>
+        <text x="60" y="205">· 产出：BrandEncoder + AOIAggregator 的预训练权重</text>
+        <text x="60" y="230">· 这一步不需要真实CVR数据</text>
+        <text x="60" y="270" fill="#B91C1C" font-weight="700">第二步：微调（每个业务场景做一次）</text>
+        <text x="60" y="300">· 数据：几千家门店的真实CVR数据（客流→成交）</text>
+        <text x="60" y="325">· 加一个CVR预测头（MLP）</text>
+        <text x="60" y="350">· 策略：全量微调（数据量够）或部分微调（数据少）</text>
+        <text x="60" y="375">· 你之前明确要求：BrandEncoder/AOIAggregator/CVR头联合训练</text>
+        <text x="60" y="415" fill="#B91C1C" font-weight="700">第三步：部署（缓存推理侧权重）</text>
+        <text x="60" y="445">· 微调完，把 BrandEncoder 权重存一级缓存</text>
+        <text x="60" y="470">· AOIAggregator 按需实时聚合</text>
+        <text x="60" y="495">· 注意：缓存是推理侧快照，不等于训练时冻结</text>
+        <text x="60" y="535" fill="#B91C1C" font-weight="700">为什么这个范式重要：</text>
+        <text x="60" y="565">· 解决冷启动：新品牌/新位置，预训练模型已经有通用表示</text>
+        <text x="60" y="590">· 解决数据稀缺：预训练用大数据，微调用小数据</text>
+        <text x="60" y="615">· 飞轮：每多一家门店，微调数据 +1，模型越来越好</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>预训练用8000万POI学通用表示，微调用几千家门店数据适配CVR任务；缓存是推理侧快照，不是训练时冻结。</div>
+  </div>
+
+</div>
+</body>
+</html>

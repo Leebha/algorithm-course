@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>正则化进阶 Dropout / Weight Decay / EarlyStopping · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>正则化进阶 Dropout / Weight Decay / EarlyStopping · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 36 期。承接优化器，本期讲"防止模型死记硬背"的三大正则化手段。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：为什么需要正则化</span>
+      <span class="fig-q">核心问题：<b>模型在训练集上很好，为什么测试集崩了</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">过拟合 = 模型死记硬背训练集，没学到通用规律；正则化 = 强迫模型学得"更简单、更通用"。</text>
+
+      <!-- 过拟合曲线 -->
+      <rect x="40" y="60" width="590" height="320" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="95" font-size="14" font-weight="700" fill="#B91C1C">过拟合长什么样</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="130">· 训练 loss 一路下降到很低</text>
+        <text x="60" y="155">· 验证 loss 先降后升——拐点之后就是过拟合</text>
+        <text x="60" y="195" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="225">· 模型死记住"某商圈某店某天转化率是 12%"</text>
+        <text x="60" y="250">· 不是学到"商圈+业态+客流→转化率"的通用规律</text>
+        <text x="60" y="275">· 换一个新商圈、新店型，预测直接崩</text>
+        <text x="60" y="310" fill="#B91C1C" font-weight="700">根因：</text>
+        <text x="60" y="340">· 模型参数太多、表达能力太强</text>
+        <text x="60" y="365">· 数据相对模型容量不够，模型就去记噪声</text>
+      </g>
+
+      <!-- 三大正则化 -->
+      <rect x="650" y="60" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="95" font-size="14" font-weight="700" fill="#15803D">三大正则化手段（各管一件事）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="130">· Dropout：训练时随机"关掉"一部分神经元</text>
+        <text x="670" y="155">　→ 强迫神经元不互相依赖，不能串通作弊</text>
+        <text x="670" y="190">· Weight Decay：给权重加"大小惩罚"</text>
+        <text x="670" y="215">　→ 权重不能太大，模型不能靠几个极端权重硬拟合</text>
+        <text x="670" y="250">· EarlyStopping：验证 loss 开始升就停</text>
+        <text x="670" y="275">　→ 在过拟合发生前刹车</text>
+        <text x="670" y="310" fill="#0F766E" font-weight="700">三者不互斥，通常同时用：</text>
+        <text x="670" y="340">Dropout + Weight Decay 是标配，EarlyStopping 做最后保险</text>
+      </g>
+
+      <!-- 位置图 -->
+      <rect x="40" y="410" width="1200" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="445" font-size="14" font-weight="700" fill="#1D4ED8">在训练流程里的位置</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="480">· 前向传播：Dropout 随机丢弃神经元（只在训练时）</text>
+        <text x="60" y="510">· 反向传播：梯度算完，优化器更新时加 Weight Decay（W ← W − η·λ·W）</text>
+        <text x="60" y="540">· 每 N step 评估验证集：如果验证 loss 连续 K 次不下降，EarlyStopping 触发，停止训练</text>
+        <text x="60" y="590" fill="#B45309" font-weight="700">注意：Dropout 和 Weight Decay 在训练时持续作用；EarlyStopping 是训练结束时机的决策。</text>
+        <text x="60" y="625" fill="#15803D" font-weight="700">→ 正则化不是可选优化，是防止模型"死记硬背"的必需品。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>过拟合 = 训练好验证崩；三种正则化各管一件事：Dropout 拆神经元依赖、Weight Decay 压权重大小、EarlyStopping 刹车。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：Dropout 原理</span>
+      <span class="fig-q">核心问题：<b>为什么训练时随机关神经元能提升泛化</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 训练时 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">训练时：随机丢弃（p=0.5）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">· 每个训练 step，对隐藏层每个神经元，</text>
+        <text x="60" y="145">　以概率 p 把它"关掉"（输出置 0）</text>
+        <text x="60" y="170">· 常用 p=0.5（关一半），输入层 p=0.2</text>
+        <text x="60" y="205" fill="#B45309" font-weight="700">为什么能防止共适应：</text>
+        <text x="60" y="235">· 没有 Dropout：神经元 A 学会依赖神经元 B 的输出</text>
+        <text x="60" y="260">　→ B 一关，A 就废了，模型靠"小团体"作弊</text>
+        <text x="60" y="290">· 有 Dropout：B 随时可能被关</text>
+        <text x="60" y="315">　→ A 不能只靠 B，必须学会从多个神经元拿信息</text>
+        <text x="60" y="340">　→ 每个神经元都学得更鲁棒</text>
+        <text x="60" y="380" fill="#B45309" font-weight="700">数学做法（Inverted Dropout）：</text>
+        <text x="60" y="410" font-family="Cambria,serif">h = (mask · h) / (1 − p)　</text>
+        <text x="60" y="435">· mask 是 0/1 向量，每个位置以 1−p 概率为 1</text>
+        <text x="60" y="460">· 除以 (1−p) 做缩放，保证训练时输出期望不变</text>
+        <text x="60" y="485">· 推理时不用缩放，直接用全部神经元</text>
+        <text x="60" y="525" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="555">· 客流、周边品牌密度、写字楼占比…多个特征</text>
+        <text x="60" y="580">· 没有 Dropout：模型死靠"客流"这一个特征</text>
+        <text x="60" y="605">· 有 Dropout：强迫模型同时用好几个特征，不偏科</text>
+      </g>
+
+      <!-- 推理时 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">推理时：全部神经元保留</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120">· 训练时每次随机关一半，相当于</text>
+        <text x="670" y="145">　训练了 2^N 个不同架构的网络</text>
+        <text x="670" y="170">· 推理时：所有神经元都在，</text>
+        <text x="670" y="195">　相当于把这 2^N 个网络做了平均</text>
+        <text x="670" y="225">· 这就是 Dropout 提升泛化的直觉：</text>
+        <text x="670" y="250">　类似模型集成（ensemble），但代价小很多</text>
+        <text x="670" y="290" fill="#B91C1C" font-weight="700">注意事项：</text>
+        <text x="670" y="320">· Dropout 只在训练时开，推理时必须关</text>
+        <text x="670" y="345">· 一般加在 MLP 隐藏层，不加在输出层</text>
+        <text x="670" y="370">· Transformer 里用 Dropout=0.1，不是 0.5</text>
+        <text x="670" y="395">· 和 BatchNorm 一起用时，注意顺序：</text>
+        <text x="670" y="420">　Linear → BN → Dropout → 激活</text>
+        <text x="670" y="460" fill="#B45309" font-weight="700">门店 CVR 模型建议：</text>
+        <text x="670" y="490">· MLP 隐藏层之间加 Dropout=0.2~0.3</text>
+        <text x="670" y="515">· Embedding 层后 Dropout=0.1</text>
+        <text x="670" y="540">· 不要加太大，否则模型学不动</text>
+        <text x="670" y="580" fill="#15803D" font-weight="700">→ Dropout = 训练时随机关神经元，强迫模型不偏科；</text>
+        <text x="670" y="610" fill="#15803D" font-weight="700">　推理时全开，相当于多个网络平均。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Dropout 训练时随机关神经元防止共适应，推理时全开；p=0.5 是经典值，Transformer 用 0.1。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：Weight Decay 与 EarlyStopping</span>
+      <span class="fig-q">核心问题：<b>Weight Decay 怎么压权重，EarlyStopping 怎么刹车</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- Weight Decay -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">Weight Decay（权重衰减）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="120">· 在损失里加 λ·W²，或在 AdamW 里单独衰减：</text>
+        <text x="60" y="150" font-family="Cambria,serif">W ← W − η · λ · W</text>
+        <text x="60" y="180">· 每一步，权重都乘以一个小于 1 的系数：</text>
+        <text x="60" y="205" font-family="Cambria,serif">W ← W · (1 − η·λ)</text>
+        <text x="60" y="240" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="270">· 权重不能太大——权重越大，对输出影响越极端</text>
+        <text x="60" y="295">· 大权重 = 模型靠少数几个特征硬拟合训练集</text>
+        <text x="60" y="320">· Weight Decay 把权重往 0 拉，强迫模型"中庸"</text>
+        <text x="60" y="355" fill="#B45309" font-weight="700">常用值：</text>
+        <text x="60" y="385">· MLP：1e-4 ～ 1e-2</text>
+        <text x="60" y="410">· Transformer：0.01（AdamW 默认）</text>
+        <text x="60" y="435">· LayerNorm 的 γ/β 不做 decay</text>
+        <text x="60" y="460">· Embedding 层通常 decay=0</text>
+        <text x="60" y="500" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="530">· 没有 Weight Decay：某权重学到 100</text>
+        <text x="60" y="555">　→ 客流翻一倍，预测转化率翻 100 倍，极端</text>
+        <text x="60" y="580">· 有 Weight Decay：权重被压到合理范围</text>
+        <text x="60" y="605">　→ 模型不会因为一个特征波动就预测崩</text>
+      </g>
+
+      <!-- EarlyStopping -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">EarlyStopping（早停）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120">· 监控验证集 loss，连续 K 次不下降就停</text>
+        <text x="670" y="145">· 常用 patience=5~10：连续 5~10 次评估不涨就停</text>
+        <text x="670" y="175">· 保存验证 loss 最低的那个 checkpoint，不是最后一个</text>
+        <text x="670" y="215" fill="#B45309" font-weight="700">为什么它是最后一道保险：</text>
+        <text x="670" y="245">· Dropout 和 Weight Decay 是"全程减速"</text>
+        <text x="670" y="270">· EarlyStopping 是"到点刹车"</text>
+        <text x="670" y="295">· 不管前面正则化做没做够，过拟合拐点一到就停</text>
+        <text x="670" y="335" fill="#B91C1C" font-weight="700">踩坑：</text>
+        <text x="670" y="365">· patience 太小：刚波动就停，欠拟合</text>
+        <text x="670" y="390">· patience 太大：过拟合很久才停</text>
+        <text x="670" y="415">· 评估太频繁：浪费算力；太稀疏：错过拐点</text>
+        <text x="670" y="455" fill="#B45309" font-weight="700">门店 CVR 模型建议：</text>
+        <text x="670" y="485">· 每 200 step 评估一次验证集</text>
+        <text x="670" y="510">· patience=5：连续 5 次（1000 step）验证 AUC 不涨就停</text>
+        <text x="670" y="535">· 保存验证 AUC 最高的模型作为最终模型</text>
+        <text x="670" y="575" fill="#15803D" font-weight="700">→ EarlyStopping = 验证集不涨就停，保存最优权重；</text>
+        <text x="670" y="605" fill="#15803D" font-weight="700">　是最简单也最有效的正则化手段。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Weight Decay 把权重往 0 压，防止极端权重；EarlyStopping 监控验证集，拐点刹车，保存最优 checkpoint。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：三种正则化对比与选型</span>
+      <span class="fig-q">核心问题：<b>门店 CVR 模型到底该怎么配正则化</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 对比表 -->
+      <rect x="40" y="50" width="1200" height="350" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">三种正则化手段对比</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125" font-weight="700">手段　　　　　作用层面　　　　　直觉　　　　　　　　常用值</text>
+        <text x="60" y="160">Dropout　　　神经元/隐藏层　　　强迫不共适应　　　　MLP:0.2~0.5, Transformer:0.1</text>
+        <text x="60" y="195">Weight Decay　权重大小　　　　　　压权重不极端　　　　AdamW:1e-4~1e-2</text>
+        <text x="60" y="230">EarlyStopping　训练时机　　　　　　过拟合前刹车　　　　patience=5~10</text>
+        <text x="60" y="275" fill="#B45309" font-weight="700">三者关系：</text>
+        <text x="60" y="305">· Dropout 和 Weight Decay 是"全程作用"，训练时一直开</text>
+        <text x="60" y="330">· EarlyStopping 是"结束时机"，监控验证集决定什么时候停</text>
+        <text x="60" y="355">· 通常三者同时用：Dropout + Weight Decay 防过拟合，EarlyStopping 做最后保险</text>
+      </g>
+
+      <!-- 门店配置 -->
+      <rect x="40" y="420" width="1200" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="455" font-size="14" font-weight="700" fill="#15803D">门店 CVR 预测模型正则化配置建议</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="490">· Optimizer：AdamW，weight_decay=1e-4（LayerNorm 的 γ/β 和 Embedding 层 decay=0）</text>
+        <text x="60" y="520">· MLP 隐藏层之间：Dropout=0.2~0.3</text>
+        <text x="60" y="550">· 每 200 step 评估验证集 AUC / MAE；patience=5，连续 5 次不涨就停</text>
+        <text x="60" y="580">· 保存验证集表现最好的 checkpoint，不是最后一步的权重</text>
+        <text x="60" y="620" fill="#B91C1C" font-weight="700">避坑：</text>
+        <text x="60" y="650">· 不要正则化过度：Dropout 太大、weight_decay 太大 → 模型欠拟合，训练 loss 都降不下来</text>
+        <text x="60" y="680" fill="#15803D" font-weight="700">→ 正则化是防止过拟合的保险，但不能替代好数据和好结构；先让模型能训练，再加正则化。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Dropout 拆共适应、Weight Decay 压权重、EarlyStopping 刹车；三者同时用，先保证能训练再加正则化。</div>
+  </div>
+
+</div>
+</body>
+</html>

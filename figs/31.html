@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>激活函数 ReLU / GELU / SiLU · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>激活函数 ReLU / GELU / SiLU · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 31 期，开篇。本阶段从线性回归起步，已经走到神经网络的"非线之源"——激活函数。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：为什么神经网络必须要有激活函数</span>
+      <span class="fig-q">核心问题：<b>没有激活函数的多层网络等于什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">激活函数 = 在每一层神经元输出后插入一个非线性变换，让多层网络真正"叠"出表达能力。</text>
+
+      <!-- 左：无激活函数 -->
+      <rect x="40" y="70" width="580" height="320" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="105" font-size="14" font-weight="700" fill="#B91C1C">❌ 没有激活函数：多层 = 单层线性</text>
+      <!-- 网络示意 -->
+      <g transform="translate(80,140)">
+        <circle cx="0" cy="30" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="90" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="150" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <text x="-5" y="35" font-size="12" fill="#1D4ED8">x₁</text>
+        <text x="-5" y="95" font-size="12" fill="#1D4ED8">x₂</text>
+        <text x="-5" y="155" font-size="12" fill="#1D4ED8">x₃</text>
+
+        <circle cx="180" cy="60" r="18" fill="#fff" stroke="#B91C1C" stroke-width="1.5"/>
+        <circle cx="180" cy="120" r="18" fill="#fff" stroke="#B91C1C" stroke-width="1.5"/>
+        <circle cx="360" cy="90" r="18" fill="#fff" stroke="#B91C1C" stroke-width="1.5"/>
+
+        <line x1="18" y1="30" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="30" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="90" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="90" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="150" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="150" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="198" y1="60" x2="342" y2="90" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="198" y1="120" x2="342" y2="90" stroke="#94A3B8" stroke-width="1"/>
+
+        <text x="155" y="40" font-size="11" fill="#B91C1C">W₁·x</text>
+        <text x="330" y="70" font-size="11" fill="#B91C1C">W₂·h</text>
+      </g>
+
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="330">数学上：W₂ · (W₁ · x) = (W₂ · W₁) · x = W · x</text>
+        <text x="60" y="355">→ 无论多少层，数学上等价于一层线性回归</text>
+        <text x="60" y="380">→ 无法捕捉"写字楼×精品咖啡"这种非线性匹配</text>
+      </g>
+
+      <!-- 右：有激活函数 -->
+      <rect x="660" y="70" width="580" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="105" font-size="14" font-weight="700" fill="#15803D">✅ 有激活函数：多层真正叠出表达能力</text>
+      <g transform="translate(700,140)">
+        <circle cx="0" cy="30" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="90" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <circle cx="0" cy="150" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+
+        <circle cx="180" cy="60" r="18" fill="#fff" stroke="#15803D" stroke-width="1.5"/>
+        <circle cx="180" cy="120" r="18" fill="#fff" stroke="#15803D" stroke-width="1.5"/>
+        <rect x="155" y="40" width="50" height="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="1"/>
+        <text x="162" y="55" font-size="11" fill="#0F766E">σ(·)</text>
+        <rect x="155" y="100" width="50" height="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="1"/>
+        <text x="162" y="115" font-size="11" fill="#0F766E">σ(·)</text>
+
+        <circle cx="360" cy="90" r="18" fill="#fff" stroke="#15803D" stroke-width="1.5"/>
+        <rect x="335" y="70" width="50" height="22" fill="#F0FDFA" stroke="#0F766E" stroke-width="1"/>
+        <text x="342" y="85" font-size="11" fill="#0F766E">σ(·)</text>
+
+        <line x1="18" y1="30" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="30" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="90" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="90" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="150" x2="162" y2="60" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="18" y1="150" x2="162" y2="120" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="198" y1="60" x2="342" y2="90" stroke="#94A3B8" stroke-width="1"/>
+        <line x1="198" y1="120" x2="342" y2="90" stroke="#94A3B8" stroke-width="1"/>
+      </g>
+
+      <g font-size="12.5" fill="#166534">
+        <text x="680" y="330">数学上：W₂ · σ(W₁ · x) —— σ 不是线性变换，不能合并</text>
+        <text x="680" y="355">→ 每层都在做一次非线性弯曲，多层叠加可以逼近任意函数</text>
+        <text x="680" y="380">→ 这就是"万能近似定理"的前提</text>
+      </g>
+
+      <!-- 门店举例 -->
+      <rect x="40" y="420" width="1200" height="260" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="455" font-size="14" font-weight="700" fill="#0F766E">门店转化率场景举例</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="490">输入特征：位置客流 x₁、周边写字楼占比 x₂、周边竞品密度 x₃；</text>
+        <text x="60" y="520">没有激活函数：模型只能学一条"客流越高转化越高"的直线，无论多少层；</text>
+        <text x="60" y="555">加激活函数：模型可以学到"客流超过 5000 且写字楼占比 > 60% 时，精品咖啡转化陡增"——这是一个分段弯曲的曲面，不是直线。</text>
+        <text x="60" y="600" fill="#B45309" font-weight="700">激活函数就是把"直线"掰成"曲线"的工具；没有它，再深的网络也只是一条直线。</text>
+        <text x="60" y="635">本期主角：ReLU（2011 年起深度学习标配）、GELU（Transformer 标配）、SiLU（现代 LLM 标配）。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>线性变换可以合并，非线性不能合并；激活函数是多层网络之所以"深"的数学前提。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：四种主流激活函数对比</span>
+      <span class="fig-q">核心问题：<b>Sigmoid / Tanh / ReLU / GELU / SiLU 各自长什么样</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- Sigmoid -->
+      <rect x="40" y="50" width="290" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">Sigmoid（已淘汰）</text>
+      <text x="60" y="115" font-family="Cambria,serif" font-size="14" fill="#92400E">σ(x) = 1 / (1 + e⁻ˣ)</text>
+      <g stroke="#92400E" fill="none" stroke-width="1.5">
+        <path d="M 70 260 Q 130 260 150 200 Q 170 140 280 140"/>
+      </g>
+      <g font-size="11.5" fill="#64748B">
+        <text x="60" y="295">输出 (0,1)，曾用于二分类输出</text>
+        <text x="60" y="315" fill="#B91C1C">致命问题：两端梯度接近 0 → 梯度消失</text>
+        <text x="60" y="335">深层网络训练不动</text>
+      </g>
+
+      <!-- Tanh -->
+      <rect x="350" y="50" width="290" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="370" y="85" font-size="14" font-weight="700" fill="#B45309">Tanh（边缘使用）</text>
+      <text x="370" y="115" font-family="Cambria,serif" font-size="14" fill="#92400E">tanh(x) = 2σ(2x) − 1</text>
+      <g stroke="#92400E" fill="none" stroke-width="1.5">
+        <path d="M 380 280 Q 440 280 460 200 Q 480 120 600 120"/>
+      </g>
+      <g font-size="11.5" fill="#64748B">
+        <text x="370" y="295">输出 (−1,1)，零中心，比 Sigmoid 好</text>
+        <text x="370" y="315" fill="#B91C1C">依然两端梯度消失</text>
+        <text x="370" y="335">RNN/LSTM 门控里还在用</text>
+      </g>
+
+      <!-- ReLU -->
+      <rect x="660" y="50" width="290" height="300" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="85" font-size="14" font-weight="700" fill="#1D4ED8">ReLU（深度学习奠基）</text>
+      <text x="680" y="115" font-family="Cambria,serif" font-size="14" fill="#1E3A8A">f(x) = max(0, x)</text>
+      <g stroke="#1D4ED8" fill="none" stroke-width="2">
+        <line x1="690" y1="260" x2="800" y2="260"/>
+        <line x1="800" y1="260" x2="930" y2="140"/>
+      </g>
+      <g font-size="11.5" fill="#64748B">
+        <text x="680" y="295">正值线性通过，负值直接归零</text>
+        <text x="680" y="315" fill="#15803D">优点：正值梯度恒为 1，不消失</text>
+        <text x="680" y="335" fill="#B91C1C">缺点：负值死亡（Dead ReLU）</text>
+      </g>
+
+      <!-- GELU -->
+      <rect x="970" y="50" width="270" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="990" y="85" font-size="14" font-weight="700" fill="#15803D">GELU（Transformer 标配）</text>
+      <text x="990" y="115" font-family="Cambria,serif" font-size="13" fill="#166534">f(x) = x · Φ(x)</text>
+      <g stroke="#15803D" fill="none" stroke-width="2">
+        <path d="M 1000 280 Q 1060 280 1100 220 Q 1140 160 1230 145"/>
+      </g>
+      <g font-size="11.5" fill="#64748B">
+        <text x="990" y="295">Φ(x) = 标准正态累积分布</text>
+        <text x="990" y="315" fill="#15803D">平滑版 ReLU，带随机门控直觉</text>
+        <text x="990" y="335">BERT / GPT 系列 FFN 用它</text>
+      </g>
+
+      <!-- SiLU -->
+      <rect x="40" y="390" width="590" height="290" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="60" y="425" font-size="14" font-weight="700" fill="#0F766E">SiLU / Swish（现代 LLM 标配）</text>
+      <text x="60" y="455" font-family="Cambria,serif" font-size="14" fill="#134E4A">f(x) = x · σ(x) = x / (1 + e⁻ˣ)</text>
+      <g stroke="#0F766E" fill="none" stroke-width="2">
+        <path d="M 70 620 Q 180 620 280 560 Q 380 490 580 480"/>
+      </g>
+      <g font-size="12" fill="#64748B">
+        <text x="60" y="595">· 谷歌 2017 年提出，效果略优于 GELU</text>
+        <text x="60" y="620">· 负值不是硬切，而是软挤压；处处可导</text>
+        <text x="60" y="645">· LLaMA / Mistral / Qwen 等现代 LLM 全部使用</text>
+      </g>
+
+      <!-- 选型表 -->
+      <rect x="650" y="390" width="590" height="290" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="670" y="425" font-size="14" font-weight="700" fill="#1D4ED8">选型速查（2026 年工业界共识）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="670" y="460">· 新建 MLP / 表格模型：默认 ReLU，简单稳定</text>
+        <text x="670" y="490">· Transformer 编码器（BERT 系）：GELU</text>
+        <text x="670" y="520">· Transformer 解码器 / LLM：SiLU（SwiGLU 变体）</text>
+        <text x="670" y="550">· RNN/LSTM 内部：Tanh（门控历史遗留）</text>
+        <text x="670" y="580">· 二分类输出层：Sigmoid（不是隐层，是输出）</text>
+        <text x="670" y="620" fill="#B45309" font-weight="700">→ 隐层不要用 Sigmoid/Tanh；输出层按任务选。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Sigmoid/Tanh 因梯度消失被淘汰；ReLU 简单但硬切；GELU/SiLU 平滑可导，是现代 Transformer/LLM 标配。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：前向与反向梯度怎么流动</span>
+      <span class="fig-q">核心问题：<b>为什么 ReLU 会"死亡"，GELU/SiLU 怎么避免</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 前向 -->
+      <rect x="40" y="50" width="1200" height="130" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">前向计算（单个神经元）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">① z = W·x + b　（线性加权，第 31 期之前一直在做的事）</text>
+        <text x="60" y="150">② a = f(z)　　　（激活函数，把 z 掰弯；f ∈ {ReLU, GELU, SiLU}）</text>
+      </g>
+
+      <!-- ReLU 死亡问题 -->
+      <rect x="40" y="210" width="590" height="480" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="245" font-size="14" font-weight="700" fill="#B91C1C">ReLU 的"死亡"问题（Dead ReLU）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="280">前向：f(z) = max(0, z)</text>
+        <text x="60" y="310">反向梯度：f'(z) = 1 当 z&gt;0；f'(z) = 0 当 z≤0</text>
+        <text x="60" y="350">问题：如果某个神经元的 z 长期为负，</text>
+        <text x="60" y="375">梯度 = 0，权重再也不更新，这个神经元"死"了。</text>
+        <text x="60" y="420" fill="#64748B">门店场景：</text>
+        <text x="60" y="445">假设一个神经元专门检测"写字楼占比 &gt; 60%"，</text>
+        <text x="60" y="470">但训练 batch 全是社区店（写字楼占比 &lt; 10%），</text>
+        <text x="60" y="495">这个神经元 z 一直为负，梯度 = 0，权重冻结，</text>
+        <text x="60" y="520">以后再遇到写字楼位置它也不会激活。</text>
+        <text x="60" y="560" fill="#B91C1C" font-weight="700">→ 解决：换 GELU/SiLU；或用 LeakyReLU（负值给小斜率）</text>
+        <text x="60" y="595">→ 也可以：减小学习率、用 BatchNorm（第 34 期讲）</text>
+        <text x="60" y="640" fill="#64748B">本质：硬切导致梯度不连续；软激活处处可导。</text>
+      </g>
+
+      <!-- GELU/SiLU 为什么更好 -->
+      <rect x="650" y="210" width="590" height="480" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="670" y="245" font-size="14" font-weight="700" fill="#0F766E">GELU / SiLU 为什么更稳</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="280">前向：f(z) = z · σ(z)　（SiLU）</text>
+        <text x="670" y="310">反向梯度：f'(z) = σ(z) + z · σ(z)·(1−σ(z))</text>
+        <text x="670" y="350">关键性质：</text>
+        <text x="670" y="380">· z 为负时，f(z) 不是硬切 0，而是软挤压到一个小负值</text>
+        <text x="670" y="405">· 梯度几乎处处不为 0，神经元不会"死"</text>
+        <text x="670" y="430">· 处处可导，训练更平滑</text>
+        <text x="670" y="470" fill="#64748B">代价：</text>
+        <text x="670" y="495">· 计算量略高于 ReLU（要算 e⁻ˣ）</text>
+        <text x="670" y="520">· 工程上已被算子融合优化，开销可忽略</text>
+        <text x="670" y="560" fill="#0F766E" font-weight="700">经验结论：</text>
+        <text x="670" y="590">在 Transformer / 大模型上，GELU/SiLU 普遍比 ReLU 高 0.5-2 个点精度</text>
+        <text x="670" y="620">在表格 MLP / 小模型上，ReLU 依然是性价比之选。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>ReLU 硬切 → 负区间梯度为零 → 神经元死亡；GELU/SiLU 软挤压 → 处处可导 → 训练稳定。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：万能近似定理与激活函数的选择</span>
+      <span class="fig-q">核心问题：<b>为什么一个隐藏层 + 任意非线性激活，就能逼近任意函数</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 万能近似定理 -->
+      <rect x="40" y="50" width="1200" height="200" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">万能近似定理（Universal Approximation Theorem, 1989）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">陈述：只要隐藏层足够宽，且激活函数是非线性、非常数、可测的，</text>
+        <text x="60" y="148">一个单隐藏层 MLP 就能以任意精度逼近闭区间上的任意连续函数。</text>
+        <text x="60" y="190" fill="#B45309" font-weight="700">关键前提：激活函数必须是非线性。如果换成线性，定理不成立——这就是图 1 的数学本质。</text>
+      </g>
+
+      <!-- 几何直觉 -->
+      <rect x="40" y="280" width="590" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="315" font-size="14" font-weight="700" fill="#15803D">几何直觉：ReLU = 分段折线拼接器</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="350">每个 ReLU 神经元 = 一个"弯折点"；</text>
+        <text x="60" y="380">隐藏层有 N 个神经元 = N 个弯折点；</text>
+        <text x="60" y="410">无限多个弯折点拼起来 = 任意连续曲线。</text>
+        <text x="60" y="455" fill="#64748B">门店场景：</text>
+        <text x="60" y="485">转化率曲面在"客流-写字楼占比"二维空间里，</text>
+        <text x="60" y="515">本来是一条不规则曲线；</text>
+        <text x="60" y="545">用 100 个 ReLU 神经元 = 100 段折线，</text>
+        <text x="60" y="575">就能把这条曲线拟合到误差很小。</text>
+        <text x="60" y="620" fill="#15803D" font-weight="700">→ 这就是"深"网络表达能力的几何来源。</text>
+      </g>
+
+      <!-- 选择决策 -->
+      <rect x="650" y="280" width="590" height="380" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="670" y="315" font-size="14" font-weight="700" fill="#B45309">本期总结：选哪个激活函数</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="670" y="350">1. 隐层：永远不要用 Sigmoid/Tanh（梯度消失）</text>
+        <text x="670" y="385">2. 小模型 / 表格 MLP / 快速实验：ReLU</text>
+        <text x="670" y="415">3. Transformer 编码器（BERT/RoBERTa）：GELU</text>
+        <text x="670" y="445">4. 解码器 / LLM（LLaMA/Qwen/Mistral）：SiLU + SwiGLU</text>
+        <text x="670" y="475">5. 输出层：按任务选（二分类 Sigmoid、回归 线性、多分类 Softmax）</text>
+        <text x="670" y="520" fill="#B91C1C" font-weight="700">避坑：</text>
+        <text x="670" y="550">· 不要在所有层混用不同激活函数，统一一种</text>
+        <text x="670" y="580">· 死亡 ReLU 高发时，先检查学习率和 BatchNorm</text>
+        <text x="670" y="610">· 激活函数是默认配置，不要为了调它而调它</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>万能近似定理要求非线性；ReLU 用折线拼接任意函数；GELU/SiLU 是软版本，现代 Transformer 标配。</div>
+  </div>
+
+</div>
+</body>
+</html>

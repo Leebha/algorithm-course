@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>谱图理论基础 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>谱图理论基础 · C4 分层技术图解</h1>
+    <p>主题：Spectral Graph Theory（谱图理论）——用图拉普拉斯矩阵的特征值（谱）与特征向量刻画图结构。概念型图解，四图递进：整体架构 → 核心模块 → 数值演算 → 数学机制与实现。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：图 → 矩阵 → 谱 → 下游应用</span>
+      <span class="fig-q">核心问题：<b>「谱」从哪里来、用在哪里</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="s1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">核心链：把「图的结构信息」编码进矩阵的特征值谱，再用谱做聚类、嵌入、卷积与滤波</text>
+
+      <!-- 步骤1 -->
+      <rect x="40" y="70" width="240" height="230" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="100" font-size="14" font-weight="700" fill="#334155">① 图 G=(V,E)</text>
+      <text x="58" y="132" font-size="12.5" fill="#475569">· 节点 = 门店/品牌</text>
+      <text x="58" y="156" font-size="12.5" fill="#475569">· 边 = 共存/相似/可达</text>
+      <text x="58" y="180" font-size="12.5" fill="#475569">· 边权 w</text>
+      <text x="58" y="216" font-size="12" fill="#64748B">结构信息没有天然坐标，</text>
+      <text x="58" y="238" font-size="12" fill="#64748B">需转成代数对象</text>
+
+      <!-- 步骤2 -->
+      <rect x="320" y="70" width="280" height="230" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+      <text x="338" y="100" font-size="14" font-weight="700" fill="#1D4ED8">② 拉普拉斯矩阵 L</text>
+      <text x="338" y="132" font-size="12.5" fill="#1E3A8A">L = D − A（非归一化）</text>
+      <text x="338" y="158" font-size="12.5" fill="#1E3A8A">L_sym = I − D^(−1/2)AD^(−1/2)</text>
+      <text x="338" y="184" font-size="12.5" fill="#1E3A8A">L_rw = I − D^(−1)A</text>
+      <text x="338" y="222" font-size="12" fill="#475569">A 邻接矩阵；D 度矩阵</text>
+      <text x="338" y="244" font-size="12" fill="#475569">L 是实对称半正定矩阵</text>
+
+      <!-- 步骤3 -->
+      <rect x="640" y="70" width="260" height="230" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="658" y="100" font-size="14" font-weight="700" fill="#B45309">③ 特征分解（谱）</text>
+      <text x="658" y="132" font-size="12.5" fill="#92400E">L = U Λ Uᵀ</text>
+      <text x="658" y="158" font-size="12.5" fill="#92400E">0 = λ₁ ≤ λ₂ ≤ … ≤ λₙ</text>
+      <text x="658" y="196" font-size="12.5" fill="#92400E">λ：图的「谱」</text>
+      <text x="658" y="222" font-size="12.5" fill="#92400E">u₂（Fiedler 向量）最常用</text>
+      <text x="658" y="244" font-size="12" fill="#64748B">特征值↔结构性质一一对应</text>
+
+      <!-- 步骤4 -->
+      <rect x="940" y="70" width="300" height="230" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="958" y="100" font-size="14" font-weight="700" fill="#15803D">④ 下游应用</text>
+      <text x="958" y="132" font-size="12.5" fill="#166534">· 谱聚类（商圈划分）</text>
+      <text x="958" y="156" font-size="12.5" fill="#166534">· 图嵌入（特征向量作坐标）</text>
+      <text x="958" y="180" font-size="12.5" fill="#166534">· 谱卷积（GCN 数学根基）</text>
+      <text x="958" y="204" font-size="12.5" fill="#166534">· 图信号滤波/平滑</text>
+
+      <!-- 箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M280,185 L320,185" marker-end="url(#s1)"/>
+        <path d="M600,185 L640,185" marker-end="url(#s1)"/>
+        <path d="M900,185 L940,185" marker-end="url(#s1)"/>
+      </g>
+
+      <!-- 关键性质框 -->
+      <rect x="40" y="330" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="362" font-size="14.5" font-weight="700" fill="#0F766E">为什么「谱」能刻画结构：三个基本事实</text>
+      <line x1="58" y1="372" x2="1222" y2="372" stroke="#99F6E4"/>
+      <g font-size="13" fill="#134E4A">
+        <text x="70" y="406" font-weight="700">性质</text><text x="430" y="406" font-weight="700">数学陈述</text><text x="880" y="406" font-weight="700">零售含义</text>
+        <line x1="70" y1="416" x2="1210" y2="416" stroke="#99F6E4"/>
+        <text x="70" y="446">连通性</text><text x="430" y="446">λ₁=0 恒成立；λ₂&gt;0 ⇔ 图连通</text><text x="880" y="446">关系网是否连成一片</text>
+        <text x="70" y="478">集群数</text><text x="430" y="478">0 特征值重数 = 连通分量数</text><text x="880" y="478">图中有几个独立商圈</text>
+        <text x="70" y="510">切割代价</text><text x="430" y="510">λ₂ 越小，图越容易被「一刀切」</text><text x="880" y="510">子市场边界是否清晰</text>
+        <text x="70" y="542">二分性</text><text x="430" y="542">谱隙 λ₂−λ₁ 大 → 两个强簇</text><text x="880" y="542">两类品牌组团是否分明</text>
+        <text x="70" y="574" fill="#64748B">谱聚类/谱嵌入都建在这三个事实上</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>谱图理论的全链路：图 → 拉普拉斯矩阵 → 特征分解得到谱（特征值）与特征向量 → 四个下游应用。三个基本事实（连通、集群数、切割代价）是全部应用的理论根基。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：拉普拉斯矩阵三兄弟与谱的解读</span>
+      <span class="fig-q">核心问题：<b>三种 L 各自怎么用</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 三兄弟 -->
+      <g>
+        <rect x="40" y="50" width="380" height="330" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="82" font-size="14.5" font-weight="700" fill="#334155">L = D − A（非归一化）</text>
+        <text x="58" y="114" font-size="12.5" fill="#475569">L_ij：i=i 为度；i≠j 为 −w_ij</text>
+        <text x="58" y="142" font-size="12.5" fill="#475569">二次型：xᵀLx = Σ w_ij(x_i−x_j)²</text>
+        <text x="58" y="176" font-size="12.5" fill="#475569">刻画「相邻节点嵌入差异的加权和」</text>
+        <text x="58" y="210" font-size="12.5" fill="#475569">谱聚类标准起点</text>
+        <rect x="58" y="234" width="340" height="60" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+        <text x="72" y="260" font-size="12" fill="#1E3A8A">路径图 P₃ 例：</text>
+        <text x="72" y="282" font-size="12" fill="#1E3A8A">L = [[1,−1,0],[−1,2,−1],[0,−1,1]]</text>
+      </g>
+
+      <g>
+        <rect x="450" y="50" width="380" height="330" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="468" y="82" font-size="14.5" font-weight="700" fill="#334155">L_sym = I − D^(−1/2)AD^(−1/2)</text>
+        <text x="468" y="114" font-size="12.5" fill="#475569">对称归一化，谱 ∈ [0, 2]</text>
+        <text x="468" y="142" font-size="12.5" fill="#475569">消除节点度差异的影响</text>
+        <text x="468" y="176" font-size="12.5" fill="#475569">谱聚类（Ng 等）与 GCN 用此形式</text>
+        <rect x="468" y="234" width="340" height="60" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+        <text x="482" y="260" font-size="12" fill="#1E3A8A">路径图 P₃ 例：谱 = {0, 1, 2}</text>
+        <text x="482" y="282" font-size="12" fill="#1E3A8A">（正则形式特征值有界性更稳）</text>
+      </g>
+
+      <g>
+        <rect x="860" y="50" width="380" height="330" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="878" y="82" font-size="14.5" font-weight="700" fill="#334155">L_rw = I − D^(−1)A</text>
+        <text x="878" y="114" font-size="12.5" fill="#475569">随机游走视角：</text>
+        <text x="878" y="142" font-size="12.5" fill="#475569">L_rw 的特征向量 ↔ 游走混合时间</text>
+        <text x="878" y="176" font-size="12.5" fill="#475569">与 PageRank/随机游走理论衔接</text>
+        <text x="878" y="210" font-size="12.5" fill="#475569">谱聚类（Shi-Malik）用此形式</text>
+      </g>
+
+      <!-- 谱解读 -->
+      <rect x="40" y="410" width="1200" height="250" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="442" font-size="14.5" font-weight="700" fill="#B45309">特征值谱的逐项解读（λ₁=0 ≤ λ₂ ≤ … ≤ λₙ）</text>
+      <line x1="58" y1="452" x2="1222" y2="452" stroke="#FDE68A"/>
+      <g font-size="13" fill="#92400E">
+        <text x="70" y="484" font-weight="700">特征值</text><text x="300" y="484" font-weight="700">含义</text><text x="700" y="484" font-weight="700">业务用途</text>
+        <line x1="70" y1="494" x2="1210" y2="494" stroke="#FDE68A"/>
+        <text x="70" y="524">λ₁ = 0</text><text x="300" y="524">全 1 向量，恒存在</text><text x="700" y="524">基准；重数 = 连通分量数</text>
+        <text x="70" y="554">λ₂（Fiedler 值）</text><text x="300" y="524">—</text><text x="300" y="554">代数连通度：图分裂难易</text><text x="700" y="554">商圈边界切割的最小代价</text>
+        <text x="70" y="584">u₂（Fiedler 向量）</text><text x="300" y="584">λ₂ 对应特征向量</text><text x="700" y="584">谱二分：按正负号分两组</text>
+        <text x="70" y="614">λ_max</text><text x="300" y="614">谱半径，≤ 2Δ（Δ 最大度）</text><text x="700" y="614">GNN 归一化稳定性的依据</text>
+        <text x="70" y="644" fill="#64748B">谱隙 λ₂−λ₁ 大 → 两簇分明，聚类可信度高</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>三种拉普拉斯矩阵是同一结构的不同归一化：非归一化最直观，L_sym 用于谱聚类与 GCN，L_rw 衔接随机游走。λ₂/Fiedler 向量是谱二分与聚类的主角。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数值演算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：路径图 P₃ 的完整谱演算</span>
+      <span class="fig-q">核心问题：<b>特征分解到底算出什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：3 节点路径图 1—2—3，单位边权（演示用示意数据，可直接笔算验证）</text>
+
+      <!-- 图 -->
+      <g>
+        <rect x="40" y="60" width="340" height="180" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <circle cx="120" cy="150" r="28" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="120" y="156" text-anchor="middle" font-size="15" font-weight="700" fill="#1D4ED8">1</text>
+        <circle cx="240" cy="150" r="28" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="240" y="156" text-anchor="middle" font-size="15" font-weight="700" fill="#1D4ED8">2</text>
+        <circle cx="360" cy="150" r="28" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="360" y="156" text-anchor="middle" font-size="15" font-weight="700" fill="#1D4ED8">3</text>
+        <line x1="148" y1="150" x2="212" y2="150" stroke="#94A3B8" stroke-width="2.5"/>
+        <line x1="268" y1="150" x2="332" y2="150" stroke="#94A3B8" stroke-width="2.5"/>
+      </g>
+
+      <!-- A D L -->
+      <g>
+        <rect x="420" y="60" width="260" height="180" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="438" y="92" font-size="13.5" font-weight="700" fill="#1D4ED8">A 邻接矩阵</text>
+        <g font-size="12.5" fill="#1E3A8A">
+          <text x="480" y="122">0  1  0</text>
+          <text x="480" y="146">1  0  1</text>
+          <text x="480" y="170">0  1  0</text>
+        </g>
+        <text x="438" y="206" font-size="11.5" fill="#64748B">A_ij = 1 ⇔ 有边</text>
+
+        <rect x="710" y="60" width="260" height="180" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="728" y="92" font-size="13.5" font-weight="700" fill="#1D4ED8">D 度矩阵</text>
+        <g font-size="12.5" fill="#1E3A8A">
+          <text x="770" y="122">1  0  0</text>
+          <text x="770" y="146">0  2  0</text>
+          <text x="770" y="170">0  0  1</text>
+        </g>
+        <text x="728" y="206" font-size="11.5" fill="#64748B">D_ii = 节点度数</text>
+      </g>
+
+      <rect x="1000" y="60" width="240" height="180" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="1018" y="92" font-size="13.5" font-weight="700" fill="#B45309">L = D − A</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="1050" y="122">1  −1  0</text>
+        <text x="1050" y="146">−1  2  −1</text>
+        <text x="1050" y="170">0  −1  1</text>
+      </g>
+      <text x="1018" y="206" font-size="11.5" fill="#64748B">行和恒为 0 → 必有零特征值</text>
+
+      <!-- 特征分解 -->
+      <g>
+        <rect x="40" y="270" width="600" height="180" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+        <text x="58" y="302" font-size="14" font-weight="700" fill="#15803D">特征分解 L = U Λ Uᵀ</text>
+        <g font-size="13" fill="#166534">
+          <text x="58" y="336">特征值（谱）：λ₁=0, λ₂=1, λ₃=3</text>
+          <text x="58" y="368">特征向量：u₁=(1,1,1)ᵀ</text>
+          <text x="58" y="394">u₂=(1,0,−1)ᵀ（Fiedler 向量）</text>
+          <text x="58" y="420">u₃=(1,−2,1)ᵀ</text>
+        </g>
+
+        <rect x="660" y="270" width="580" height="180" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+        <text x="678" y="302" font-size="14" font-weight="700" fill="#B91C1C">Fiedler 向量的谱二分</text>
+        <g font-size="13" fill="#991B1B">
+          <text x="678" y="336">u₂ = (1, 0, −1)：节点 1 为正、节点 3 为负</text>
+          <text x="678" y="366">按符号切分 → {1} | {2} | {3}</text>
+          <text x="678" y="396">割边最少的分组，即最优二分</text>
+          <text x="678" y="426" font-size="12">例：若 u₂=(+,+,-,-)，则前两个节点一组、后两个一组</text>
+        </g>
+      </g>
+
+      <!-- 归一化对照 -->
+      <rect x="40" y="480" width="1200" height="170" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="512" font-size="14" font-weight="700" fill="#0F766E">归一化对照（同图）：</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="58" y="546">· L：谱 {0, 1, 3}；λ₂=1（图连通性一般）</text>
+        <text x="58" y="576">· L_sym：谱 {0, 1, 2}；谱隙 = 1</text>
+        <text x="58" y="606">· 谱隙 λ₂−λ₁ 衡量「两个簇的分离度」，是谱聚类可信度指标</text>
+        <text x="58" y="636" fill="#64748B">三个矩阵共享「0 特征值 + Fiedler 向量方向」的核心信息，只是缩放不同</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>以 P₃ 为例：L=D−A → 特征分解 → 谱 {0,1,3} 与 Fiedler 向量 (1,0,−1) → 按符号二分。数值可笔算复验；归一化只改变谱的尺度，不改变聚类语义。</div>
+  </div>
+
+  <!-- ============ 图 4 · 机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：谱聚类步骤、与 GCN 的桥梁</span>
+      <span class="fig-q">核心问题：<b>谱理论怎么落地成算法</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 谱聚类步骤 -->
+      <g>
+        <rect x="40" y="50" width="560" height="310" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="82" font-size="14" font-weight="700" fill="#334155">归一化谱聚类算法（Ng-Jordan-Weiss, NIPS 2001）</text>
+        <g font-size="12.5" fill="#475569">
+          <text x="58" y="116">1. 构图：节点=门店，边权=相似度</text>
+          <text x="58" y="144">2. 建 L_sym = I − D^(−1/2)AD^(−1/2)</text>
+          <text x="58" y="172">3. 特征分解，取前 k 小特征向量</text>
+          <text x="58" y="200">   → 矩阵 U ∈ R^(n×k)</text>
+          <text x="58" y="228">4. 行向量归一化：U_norm</text>
+          <text x="58" y="256">5. 对 n 个行向量做 K-Means</text>
+          <text x="58" y="284">6. 每行归属的簇即节点分组</text>
+        </g>
+        <text x="58" y="330" font-size="12" fill="#64748B">k 取法：看谱隙（eigengap）最大的位置</text>
+      </g>
+
+      <!-- 谱→GCN 桥梁 -->
+      <g>
+        <rect x="640" y="50" width="600" height="310" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="658" y="82" font-size="14" font-weight="700" fill="#0F766E">谱 → GNN 的桥梁（下一期 GCN 的根基）</text>
+        <g font-size="12.5" fill="#134E4A">
+          <text x="658" y="118">谱卷积：x * g_θ = U g_θ(Λ) Uᵀ x</text>
+          <text x="658" y="152">· U：特征向量矩阵；g_θ(Λ)：谱域滤波器</text>
+          <text x="658" y="186">· 切比雪夫多项式近似（Hammond 等, 2011）</text>
+          <text x="658" y="220">· GCN 一阶简化（Kipf &amp; Welling, ICLR 2017）：</text>
+          <text x="658" y="252">  U g_θ Uᵀ ≈ θ(I + D^(−1/2)AD^(−1/2))</text>
+          <text x="658" y="286">· 再归一化 → Ā = Ã^(−1/2) Ã Ã^(−1/2)</text>
+        </g>
+        <text x="658" y="330" font-size="12" fill="#64748B">即 GCN 传播矩阵就是归一化邻接矩阵，源于谱理论</text>
+      </g>
+
+      <!-- 复杂度与局限 -->
+      <rect x="40" y="390" width="1200" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="58" y="422" font-size="14" font-weight="700" fill="#B91C1C">复杂度、局限与替代</text>
+      <line x1="58" y1="432" x2="1222" y2="432" stroke="#FECACA"/>
+      <g font-size="13" fill="#991B1B">
+        <text x="70" y="462">· 完整特征分解 O(n³)：大规模图需 Lanczos/ARPACK 求前 k 个特征对</text>
+        <text x="70" y="492">· 结果对相似度图构造（σ、邻居数 k）敏感</text>
+        <text x="70" y="522">· 谱隙不明显时（簇边界模糊）聚类不稳定</text>
+        <text x="70" y="552">· 局部细节弱：特征向量是全局量</text>
+        <text x="70" y="588" fill="#64748B">工程替代：谱聚类（大规模）→ 谱嵌入 → GCN（端到端）逐步替代纯谱方法</text>
+        <text x="70" y="618" fill="#64748B">谱图理论仍是 GCN、GraphSAGE 归一化设计、图信号处理的理论底座</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>落地路径：谱聚类五步（构图→L_sym→特征分解→行归一化→K-Means）；GCN 的传播矩阵源自谱卷积的一阶近似，这是第 15 期 GCN 的数学预备。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>谱图理论 = 用拉普拉斯矩阵的「特征值谱 + 特征向量」代数化图结构；λ₂（Fiedler 值）刻画连通与切割代价，Fiedler 向量做谱二分；谱聚类与 GCN 谱卷积都以此为根基；瓶颈在 O(n³) 特征分解，需近似算法。
+  </div>
+
+</div>
+</body>
+</html>

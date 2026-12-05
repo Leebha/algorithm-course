@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TabNet · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>TabNet · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Arik & Pfister, TabNet: Attentive Interpretable Tabular Learning, AAAI 2021（arXiv 1908.07442）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：输入 → 顺序多步稀疏选择 → 聚合输出</span>
+      <span class="fig-q">核心问题：<b>每一步看哪些列由谁决定，解释从哪里来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="300" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 输入</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">原始数值列不做全局归一化</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">统一只做批归一化（BN）</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">类别列用可训练嵌入映射</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">同一份 f 送入每一个决策步</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 不依赖人工特征工程</text><line x1="335" y1="160" x2="380" y2="160" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="385" y="55" width="355" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="401" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 顺序多步决策（N 步）</text>
+<text x="401" y="118" font-size="13" fill="#1E293B">第 i 步：据上一步输出 a 生成掩码</text>
+<text x="401" y="143" font-size="13" fill="#1E293B">掩码稀疏选出本步要看的列</text>
+<text x="401" y="168" font-size="13" fill="#1E293B">掩码与特征逐元素相乘后送变换器</text>
+<text x="401" y="193" font-size="13" fill="#1E293B">每步产出一份决策贡献 d[i]</text>
+<text x="401" y="218" font-size="13" fill="#1E293B">⇒ 多步结构近似集成，容量随步数增长</text><line x1="745" y1="160" x2="790" y2="160" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="795" y="55" width="455" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="811" y="82" font-size="13.5" font-weight="700" fill="#15803D">③ 聚合与输出</text>
+<text x="811" y="118" font-size="13" fill="#1E293B">各步贡献 d[i] 经 ReLU 后相加得 d_out</text>
+<text x="811" y="143" font-size="13" fill="#1E293B">分类：d_out 接全连接 + softmax</text>
+<text x="811" y="168" font-size="13" fill="#1E293B">回归：d_out 接全连接输出单值</text>
+<text x="811" y="193" font-size="13" fill="#1E293B">掩码序列同时可读出「看了哪些列」</text>
+<text x="811" y="218" font-size="13" fill="#1E293B">⇒ 预测与解释出自同一次前向</text><rect x="30" y="300" width="600" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">两条附带能力</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">能力一 实例级归因：每家门店一张掩码热力图，显示它实际用到哪几列</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">能力二 全局归因：各步掩码 × 该步贡献，汇总成列级重要性排序</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">可选前置：自监督预训练（随机遮住部分列，用其余列重建），适配小样本</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">与时序、图模型的区别</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">TabNet 处理单张表的一行，不做样本间信息传递</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">行与行独立前向 → 无上下文共学（这点与 TabPFN 相反）</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">位置与邻域关系须先做成一列，再进表</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">⇒ 适合「单店诊断」，不适合「跨店借力」</text><rect x="30" y="525" width="1220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="552" font-size="13.5" font-weight="700" fill="#15803D">在门店转化率预测中的落位</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">场景：180 列（客流、动线曝光、陈列面积、出餐时长、租金、周边密度等），目标为到店 → 成交转化率</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">社区店、写字楼店、商圈店各自的稀疏选择不同：掩码会显示「这家店」依赖哪几列，而不是整体平均</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">价值：把预测误差与「用错列」区分开，支撑陈列调整与空间改造的归因讨论</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界：40 家社区店的样本量下，深度模型方差大，须与 GBDT 同台比较后再采用</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：注意力变换器、特征变换器、先验尺度、稀疏正则</span>
+      <span class="fig-q">核心问题：<b>四个部件各管什么，组合后得到什么性质</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：注意力变换器（生成掩码）</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">输入：上一步的中间输出 a[i-1]</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">先过全连接 + BN 得 h_i(a[i-1])，再乘先验尺度 P[i-1]</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">归一化用 sparsemax，而非 softmax</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">输出掩码满足 Σ_j M[i] 的列和为 1</text>
+<text x="46" y="223" font-size="13" fill="#1E293B">⇒ 权重集中在少数列，其余直接置 0</text><rect x="650" y="60" width="600" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：特征变换器（处理选中列）</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">输入：掩码乘过的特征 M[i]·f</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">结构：2 个全步共享层 + 2 个步专属层</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">每层全连接后接 BN 与 GLU 门控</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">残差连接后按 √0.5 归一，稳定方差</text>
+<text x="666" y="223" font-size="13" fill="#1E293B">输出拆两段：d[i] 供决策，a[i] 供下一步</text><rect x="30" y="265" width="600" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="292" font-size="13.5" font-weight="700" fill="#B45309">模块三：先验尺度与松弛因子</text>
+<text x="46" y="328" font-size="13" fill="#1E293B">P[i] = 历次掩码的连乘：Π (γ − M[j])</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">γ = 1：某列一旦被用过，后续步权重被压到 0</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">γ 增大：允许同一列在多个步重复使用</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">P[0] 初始化为全 1；预训练时未用列置 0</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">⇒ 控制「每步不重复看同一批列」</text><rect x="650" y="265" width="600" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="292" font-size="13.5" font-weight="700" fill="#0F766E">模块四：稀疏正则与自监督</text>
+<text x="666" y="328" font-size="13" fill="#1E293B">稀疏项：对各步掩码取熵，乘系数 λ 加入总损失</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">熵低 = 掩码集中；该项推动模型少看列</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">自监督：随机遮住部分列，用其余列重建被遮列</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">重建走解码器（全连接 + BN + GLU），损失取均方误差</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">⇒ 无标签门店数据多时，可先预训练再微调</text><rect x="30" y="470" width="1220" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="497" font-size="13.5" font-weight="700" fill="#15803D">四个模块的相互约束</text>
+<text x="46" y="533" font-size="13" fill="#1E293B">注意力变换器决定「看谁」→ 特征变换器决定「看多深」→ 先验尺度决定「能否重复看」→ 稀疏项决定「看多窄」</text>
+<text x="46" y="558" font-size="13" fill="#1E293B">四者的组合决定可解释性的可信度：掩码越稀疏，归因越易读，但漏看关键列的风险越高</text><rect x="30" y="610" width="1220" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="637" font-size="13.5" font-weight="700" fill="#0F766E">与树模型的对照口径</text>
+<text x="46" y="671" font-size="11" fill="#1E293B">树模型的分裂增益给出的是「整体平均重要性」，不区分是哪类门店</text>
+<text x="46" y="692" font-size="11" fill="#1E293B">TabNet 的掩码按行给出，能回答「这家写字楼店主要依赖哪三列」</text>
+<text x="46" y="713" font-size="11" fill="#1E293B">但两者都是相关性刻画：掩码说明模型用了哪列，不说明该列是原因</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：单步的四段流程与两项约束</span>
+      <span class="fig-q">核心问题：<b>一步之内怎么选列，成本与稀疏来自哪里</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="25" y="60" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="87" font-size="13.5" font-weight="700" fill="#0F766E">① 取上一步状态</text>
+<text x="41" y="123" font-size="13" fill="#1E293B">第 1 步用初始状态</text>
+<text x="41" y="148" font-size="13" fill="#1E293B">后续步用 a[i-1]</text>
+<text x="41" y="173" font-size="13" fill="#1E293B">a 为中间输出</text>
+<text x="41" y="198" font-size="13" fill="#1E293B">长度 N_a，非原始列</text><line x1="245" y1="157" x2="290" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="295" y="60" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="311" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">② 算打分</text>
+<text x="311" y="123" font-size="13" fill="#1E293B">全连接 + BN</text>
+<text x="311" y="148" font-size="13" fill="#1E293B">得每列一个分数</text>
+<text x="311" y="173" font-size="13" fill="#1E293B">乘先验尺度 P[i-1]</text>
+<text x="311" y="198" font-size="13" fill="#1E293B">已用过的列被压低</text><line x1="515" y1="157" x2="560" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="565" y="60" width="220" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="581" y="87" font-size="13.5" font-weight="700" fill="#B45309">③ 稀疏归一</text>
+<text x="581" y="123" font-size="13" fill="#1E293B">把打分投影到</text>
+<text x="581" y="148" font-size="13" fill="#1E293B">概率单纯形上</text>
+<text x="581" y="173" font-size="13" fill="#1E293B">列和 = 1</text>
+<text x="581" y="198" font-size="13" fill="#1E293B">多数列权重归 0</text>
+<text x="581" y="223" font-size="13" fill="#1E293B">保留少数高权重列</text><line x1="785" y1="157" x2="830" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="835" y="60" width="420" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="851" y="87" font-size="13.5" font-weight="700" fill="#15803D">④ 掩码相乘与变换</text>
+<text x="851" y="123" font-size="13" fill="#1E293B">M[i] 与 f 逐元素相乘，未选列被清零</text>
+<text x="851" y="148" font-size="13" fill="#1E293B">过特征变换器：共享层 + 步专属层，BN + GLU</text>
+<text x="851" y="173" font-size="13" fill="#1E293B">拆出 d[i]（决策贡献）与 a[i]（下一步输入）</text>
+<text x="851" y="198" font-size="13" fill="#1E293B">⇒ 一步之内完成「选列 → 加工 → 留状态」</text><rect x="25" y="280" width="610" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="41" y="307" font-size="13.5" font-weight="700" fill="#B45309">为什么用 sparsemax 而不是 softmax</text>
+<text x="41" y="343" font-size="13" fill="#1E293B">softmax 输出恒为正，任何列都留一点权重 → 掩码不可读</text>
+<text x="41" y="368" font-size="13" fill="#1E293B">sparsemax 是向概率单纯形的欧氏投影，可精确输出 0</text>
+<text x="41" y="393" font-size="13" fill="#1E293B">⇒ 稀疏是「结构上的零」，不是「数值很小」</text>
+<text x="41" y="418" font-size="13" fill="#1E293B">代价：梯度在零区段稀疏，训练更依赖初始化与批大小</text>
+<text x="41" y="443" font-size="13" fill="#1E293B">诊断：掩码若几乎不稀疏，先查稀疏系数与步数</text><rect x="650" y="280" width="600" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="307" font-size="13.5" font-weight="700" fill="#1D4ED8">一步的算力账（180 列、N 步）</text>
+<text x="666" y="343" font-size="13" fill="#1E293B">掩码计算：一次全连接，量级 O(D × N_a)，很轻</text>
+<text x="666" y="368" font-size="13" fill="#1E293B">特征变换：每步 4 层（2 共享 + 2 步专属），是主要成本</text>
+<text x="666" y="393" font-size="13" fill="#1E293B">总成本约与步数线性相关；步数增加近似更多子模型</text>
+<text x="666" y="418" font-size="13" fill="#1E293B">180 列、N=5 时，单行前向仍在毫秒级（CPU 可跑）</text>
+<text x="666" y="443" font-size="13" fill="#1E293B">⇒ 相比 TabPFN 的样本轴平方项，这里没有跨行项</text><rect x="25" y="505" width="1220" height="129" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="532" font-size="13.5" font-weight="700" fill="#B91C1C">掩码与先验尺度的联动：γ 的实际含义</text>
+<text x="41" y="566" font-size="11" fill="#1E293B">γ = 1：每列至多被一步选中，五步各看各的列，归因最干净，但容量受限</text>
+<text x="41" y="587" font-size="11" fill="#1E293B">γ = 1.2：同一列可在约五步内被反复选中（权重逐步衰减），容量与可读性的折中</text>
+<text x="41" y="608" font-size="11" fill="#1E293B">γ 过大：先验形同虚设，掩码退化为普通注意力，稀疏解释失去约束</text><rect x="25" y="650" width="1220" height="105" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="677" font-size="13.5" font-weight="700" fill="#0F766E">自监督预训练的实际用法</text>
+<text x="41" y="710" font-size="10" fill="#1E293B">做法：随机遮住一定比例的列，用未遮列重建，学到的表示再接到有监督头</text>
+<text x="41" y="729" font-size="10" fill="#1E293B">适用：无标签门店（新开店、改造后）样本远多于有成交标签的门店</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>三个式子与归因口径，如何对应到门店诊断</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="266" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学机制：三个式子</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">掩码：M[i] = sparsemax(P[i-1] · h_i(a[i-1]))</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">h_i 为全连接 + BN；输出列和为 1</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">先验尺度：P[i] = Π (γ − M[j])，对 j ≤ i 连乘</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">γ 为松弛因子；P[0] 初值全 1</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">稀疏项：L_sparse = 平均熵，熵越小越集中</text>
+<text x="46" y="243" font-size="13" fill="#1E293B">总损失：L = L_task + λ · L_sparse</text>
+<text x="46" y="268" font-size="13" fill="#1E293B">聚合：d_out = Σ ReLU(d[i])，i 从 1 到 N</text>
+<text x="46" y="293" font-size="13" fill="#1E293B">归因：列级重要性 = 各步掩码按该步贡献加权</text><rect x="650" y="55" width="600" height="216" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">掩码读数的三条纪律</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">掩码是「模型用了哪列」，不是「哪列导致转化」</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">高重要性可能来自代理关系（如租金代理了商圈等级）</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">不同随机种子下掩码会变，须看多次训练的交集</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">若要因果结论，仍需干预实验或倾向得分等设计</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">读数方式：单店掩码看个案，全局重要性看排序</text>
+<text x="666" y="243" font-size="13" fill="#1E293B">两者不可混用：个案结论不能推全体</text><rect x="30" y="395" width="1220" height="171" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="422" font-size="13.5" font-weight="700" fill="#15803D">门店场景的数值对照</text>
+<text x="46" y="456" font-size="11" fill="#1E293B">背景：180 列、45 家写字楼店 + 60 家商圈店 + 40 家社区店，目标为到店 → 成交转化率</text>
+<text x="46" y="477" font-size="11" fill="#1E293B">写字楼店的掩码常集中在「午间客流峰值、出餐时长、动线首屏曝光」少数几列</text>
+<text x="46" y="498" font-size="11" fill="#1E293B">商圈店的掩码更分散，常涉及「停留时长、竞品距离、楼层可达性」</text>
+<text x="46" y="519" font-size="11" fill="#1E293B">若某店掩码落在「租金、面积」等结构性列，说明该店预测几乎由位置属性决定，运营列未被使用</text>
+<text x="46" y="540" font-size="11" fill="#1E293B">⇒ 这类读数可直接转化为「该店该改陈列还是该调位置」的讨论材料</text><rect x="30" y="590" width="1220" height="141" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="617" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="46" y="653" font-size="13" fill="#1E293B">把掩码热力图当作因果证据，据以削减特征或直接指导投放 → 只是使用痕迹</text>
+<text x="46" y="678" font-size="13" fill="#1E293B">样本量小时不做交叉验证就采用深度模型 → 方差大，常不及调好的 GBDT</text>
+<text x="46" y="703" font-size="13" fill="#1E293B">用掩码稀疏度当作模型优劣指标 → 稀疏是正则偏好，与精度无必然关系</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

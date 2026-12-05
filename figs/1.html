@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>线性回归 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>线性回归 · C4 分层技术图解</h1>
+    <p>依据 Gauss-Markov 与最小二乘框架整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：从门店特征到销售额预测的端到端流程</span>
+      <span class="fig-q">核心问题：<b>输入是什么、中间算什么、输出是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="330" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#0F766E">① 输入</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">样本：一家门店 = 一行记录</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">特征 x：面积、租金、楼层、</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">  周边常住人口、距地铁距离</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">目标 y：日均销售额（连续值）</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">样本量 n 常为数百到数千家门店</text><line x1="385" y1="195" x2="465" y2="195" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="470" y="70" width="470" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="486" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">② 核心：线性模型 + 最小二乘</text>
+<text x="486" y="133" font-size="13" fill="#1E293B">假设：y ≈ w·x + b，权重 w 可解释</text>
+<text x="486" y="158" font-size="13" fill="#1E293B">损失：J(w) = (1/2n)Σ(yᵢ − ŷᵢ)²</text>
+<text x="486" y="183" font-size="13" fill="#1E293B">求解：正规方程 或 批量梯度下降</text>
+<text x="486" y="208" font-size="13" fill="#1E293B">标准化后 w 表示「每单位特征的</text>
+<text x="486" y="233" font-size="13" fill="#1E293B">  销售额增量」，可直接读作弹性</text><line x1="945" y1="195" x2="1025" y2="195" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1030" y="70" width="200" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1046" y="97" font-size="13.5" font-weight="700" fill="#15803D">③ 输出</text>
+<text x="1046" y="133" font-size="13" fill="#1E293B">预测 ŷ：新店销售额基线</text>
+<text x="1046" y="158" font-size="13" fill="#1E293B">残差诊断：欠拟合/异常点</text>
+<text x="1046" y="183" font-size="13" fill="#1E293B">R²、MAE、RMSE </text>
+<text x="1046" y="208" font-size="13" fill="#1E293B">报告</text>
+<text x="1046" y="233" font-size="13" fill="#1E293B">为选址打分提供基准价</text><rect x="50" y="360" width="1180" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="387" font-size="13.5" font-weight="700" fill="#B45309">为什么从线性回归开始</text>
+<text x="66" y="423" font-size="13" fill="#1E293B">它是所有模型的「基线」：任何复杂模型必须先证明自己显著优于线性回归，否则增益不可信</text>
+<text x="66" y="448" font-size="13" fill="#1E293B">它的参数有明确业务含义（面积每增 100㎡ 带来多少销售额），可直接进选址决策会，而非只给一个黑箱分数</text><rect x="50" y="510" width="1180" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="66" y="537" font-size="13.5" font-weight="700" fill="#1D4ED8">门店场景中的典型结果解读</text>
+<text x="66" y="573" font-size="13" fill="#1E293B">系数为正且显著：面积、周边人口密度、距地铁 500m 内 → 提升销售额的可控或半可控因子</text>
+<text x="66" y="598" font-size="13" fill="#1E293B">系数为负：租金单价过高（成本转嫁）、竞争店密度高（分流）→ 提示不可行点位</text>
+<text x="66" y="623" font-size="13" fill="#1E293B">注意：线性假设隐含「边际收益恒定」，实际面积效应通常递减，需要用对数变换或分段建模</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：两条求解路径的取舍</span>
+      <span class="fig-q">核心问题：<b>同一目标函数为何有两种解法</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="380" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">路径 A：正规方程</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">解析解：w = (XᵀX)⁻¹Xᵀy</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">一次算完，无需迭代、无超参</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">复杂度 O(p³)，p 为特征数</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">特征共线时 XᵀX 接近奇异</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">→ 求解不稳定，需加岭项</text>
+<text x="66" y="258" font-size="13" fill="#1E293B">适合 p &lt; 数百、需快速出基线</text><rect x="460" y="70" width="380" height="216" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">路径 B：梯度下降</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">迭代更新：w ← w − η·∇J(w)</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">∇J = Xᵀ(Xw − y)/n</text>
+<text x="476" y="183" font-size="13" fill="#1E293B">可处理 p 远大于 n 的情形</text>
+<text x="476" y="208" font-size="13" fill="#1E293B">需调学习率 η 与迭代轮数</text>
+<text x="476" y="233" font-size="13" fill="#1E293B">可增量学习（流式接入新店数据）</text>
+<text x="476" y="258" font-size="13" fill="#1E293B">适合特征多、数据持续更新</text><rect x="870" y="70" width="360" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="97" font-size="13.5" font-weight="700" fill="#15803D">质量诊断</text>
+<text x="886" y="133" font-size="13" fill="#1E293B">残差图：应无系统性弯曲</text>
+<text x="886" y="158" font-size="13" fill="#1E293B">R²：解释方差比例</text>
+<text x="886" y="183" font-size="13" fill="#1E293B">MAE / RMSE：业务可读的误差</text>
+<text x="886" y="208" font-size="13" fill="#1E293B">VIF：检查共线强度（&gt;10 需处理）</text>
+<text x="886" y="233" font-size="13" fill="#1E293B">系数 t 检验：判断因子是否</text>
+<text x="886" y="258" font-size="13" fill="#1E293B">  真正有解释力</text><rect x="50" y="420" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="447" font-size="13.5" font-weight="700" fill="#0F766E">选择原则</text>
+<text x="66" y="483" font-size="13" fill="#1E293B">只做基线、特征少 → 正规方程；直接进生产、需持续更新或特征维度高 → 梯度下降</text>
+<text x="66" y="508" font-size="13" fill="#1E293B">两者结果应基本一致；若差异很大，通常说明共线性严重或未标准化，应先诊断数据而非调算法</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：从原始表到系数表的五步</span>
+      <span class="fig-q">核心问题：<b>工程实现要注意哪些细节</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="215" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 缺失与异常</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">中位数填充</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">3σ 或分位数截断</text><line x1="265" y1="205" x2="315" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="90" width="215" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="336" y="117" font-size="13.5" font-weight="700" fill="#0F766E">② 标准化</text>
+<text x="336" y="153" font-size="13" fill="#1E293B">均值 0 方差 1</text>
+<text x="336" y="178" font-size="13" fill="#1E293B">系数方可比较</text><line x1="540" y1="205" x2="590" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="595" y="90" width="215" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="611" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 共线诊断</text>
+<text x="611" y="153" font-size="13" fill="#1E293B">相关系数矩阵</text>
+<text x="611" y="178" font-size="13" fill="#1E293B">VIF 剔除</text><line x1="815" y1="205" x2="865" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="870" y="90" width="215" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="886" y="117" font-size="13.5" font-weight="700" fill="#B45309">④ 求解与检验</text>
+<text x="886" y="153" font-size="13" fill="#1E293B">系数 + 置信区间</text>
+<text x="886" y="178" font-size="13" fill="#1E293B">残差诊断</text><line x1="1090" y1="205" x2="1140" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1145" y="90" width="90" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1161" y="117" font-size="13.5" font-weight="700" fill="#15803D">⑤ 交付</text>
+<text x="1161" y="153" font-size="13" fill="#1E293B">系数表</text>
+<text x="1161" y="178" font-size="13" fill="#1E293B">弹性结论</text><rect x="45" y="380" width="1180" height="116" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="61" y="407" font-size="13.5" font-weight="700" fill="#B91C1C">为什么「标准化」这一步不能省</text>
+<text x="61" y="443" font-size="13" fill="#1E293B">未标准化时，系数大小受量纲支配：面积以㎡计、人口以万人计，系数相差 4 个数量级，无法比较重要性</text>
+<text x="61" y="468" font-size="13" fill="#1E293B">标准化后系数可横向比较，但会失去「每增 1 ㎡ 增多少销售额」的直接业务语义 → 建议同时输出标准化系数与原始尺度系数</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式与门店归因的对应关系</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">模型：ŷ = w·x + b</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">损失：J = (1/2n)·‖y − Xw‖²</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">梯度：∇J = −(1/n)·Xᵀ(y − Xw)</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">正规方程：w = (XᵀX)⁻¹Xᵀy</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">岭回归：w = (XᵀX + λI)⁻¹Xᵀy</text>
+<text x="66" y="258" font-size="13" fill="#1E293B">弹性：Δy ≈ wᵢ·Δxᵢ（其余不变）</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">在门店场景中的用法</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">输出：单店销售额基线，作为新店模型</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">归因：面积/人流每提升一档的边际贡献</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">筛选：负向显著因子（高租金、高竞品密度）</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">对比：任何复杂模型的增益必须打过它</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">约束：只反映历史区间内关系，外推需谨慎</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">用线性模型拟合明显非线性的面积-销售额关系 → 残差呈 U 形，结论系统性偏差</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">把系数直接当因果效应 → 遗漏变量（如商场整体客流）会污染系数，需配合因果方法</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">忽略异方差 → 大店误差远大于小店，普通最小二乘被大店主导，应做加权最小二乘或对数变换</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

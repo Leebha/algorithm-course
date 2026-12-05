@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lasso & Ridge 正则化 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>Lasso & Ridge 正则化 · C4 分层技术图解</h1>
+    <p>依据 Tibshirani (1996) Lasso 与 Hoerl-Kennard Ridge 原始文献整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：三种正则化路径的对照</span>
+      <span class="fig-q">核心问题：<b>加惩罚项到底改变了什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="370" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B91C1C">无正则（OLS）</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">目标：min RSS</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">特征共线时系数剧烈震荡</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">方差大、泛化差</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">系数不可解释（符号可能反）</text><rect x="455" y="70" width="370" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="471" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">Ridge（L2）</text>
+<text x="471" y="133" font-size="13" fill="#1E293B">目标：min RSS + λΣwᵢ²</text>
+<text x="471" y="158" font-size="13" fill="#1E293B">系数整体收缩但不为零</text>
+<text x="471" y="183" font-size="13" fill="#1E293B">对共线稳健，方差显著降低</text>
+<text x="471" y="208" font-size="13" fill="#1E293B">适合「特征都有用但互相干扰」</text><rect x="860" y="70" width="370" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="876" y="97" font-size="13.5" font-weight="700" fill="#15803D">Lasso（L1）</text>
+<text x="876" y="133" font-size="13" fill="#1E293B">目标：min RSS + λΣ|wᵢ|</text>
+<text x="876" y="158" font-size="13" fill="#1E293B">部分系数被压到恰好为 0</text>
+<text x="876" y="183" font-size="13" fill="#1E293B">产生稀疏解 → 自动特征选择</text>
+<text x="876" y="208" font-size="13" fill="#1E293B">适合「上百个空间特征里挑少数」</text><rect x="50" y="400" width="1180" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B45309">为什么 L1 会产生 0、L2 不会</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">L2 的约束域是圆，等高线与圆相切点一般不在坐标轴上 → 系数非零</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">L1 的约束域是菱形，顶点在坐标轴上 → 最优解极易落在顶点，对应某些系数恰为 0</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：几何解释与 λ 的作用</span>
+      <span class="fig-q">核心问题：<b>惩罚强度如何控制稀疏程度</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="560" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">几何视角</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">等高线（RSS 相同）向外扩张</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">约束域（惩罚球）向内收缩</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">交点即解：L1 菱形顶点 → 稀疏</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">λ 越大，约束域越小，收缩越强</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">λ→∞ 时所有权重趋于 0</text><rect x="640" y="70" width="590" height="241" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="656" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">λ 的选择</text>
+<text x="656" y="133" font-size="13" fill="#1E293B">不能用训练误差选 λ（必然选最小）</text>
+<text x="656" y="158" font-size="13" fill="#1E293B">标准做法：K 折交叉验证扫描 λ 网格</text>
+<text x="656" y="183" font-size="13" fill="#1E293B">经验区间：λ 从 1e−4 到 1e2 对数扫描</text>
+<text x="656" y="208" font-size="13" fill="#1E293B">选 1-SE 规则：取误差在最小值 1 个</text>
+<text x="656" y="233" font-size="13" fill="#1E293B">  标准误内的最大 λ，模型更简更稳</text>
+<text x="656" y="258" font-size="13" fill="#1E293B">业务侧：λ 越大保留特征越少，</text>
+<text x="656" y="283" font-size="13" fill="#1E293B">  越容易向决策会解释</text><rect x="50" y="420" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="447" font-size="13.5" font-weight="700" fill="#0F766E">门店场景：为什么空间特征必须正则化</text>
+<text x="66" y="483" font-size="13" fill="#1E293B">面积、租金、楼层、周边人口、竞品距离之间高度相关，OLS 下系数动辄翻转符号</text>
+<text x="66" y="508" font-size="13" fill="#1E293B">正则化后系数稳定，才能回答「改造动线到底贡献多少转化率」这类归因问题</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：坐标下降与稀疏路径</span>
+      <span class="fig-q">核心问题：<b>L1 不可导，怎么实际求解</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="220" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 标准化</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">特征统一量纲</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">否则惩罚不公平</text><line x1="270" y1="200" x2="320" y2="200" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="325" y="90" width="220" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="341" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">② 选 λ 网格</text>
+<text x="341" y="153" font-size="13" fill="#1E293B">对数扫描</text>
+<text x="341" y="178" font-size="13" fill="#1E293B">交叉验证</text><line x1="550" y1="200" x2="600" y2="200" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="605" y="90" width="220" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="621" y="117" font-size="13.5" font-weight="700" fill="#B45309">③ 坐标下降</text>
+<text x="621" y="153" font-size="13" fill="#1E293B">逐个坐标更新</text>
+<text x="621" y="178" font-size="13" fill="#1E293B">软阈值算子</text><line x1="830" y1="200" x2="880" y2="200" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="885" y="90" width="180" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="901" y="117" font-size="13.5" font-weight="700" fill="#15803D">④ 选模型</text>
+<text x="901" y="153" font-size="13" fill="#1E293B">1-SE 规则</text>
+<text x="901" y="178" font-size="13" fill="#1E293B">稀疏度检查</text><rect x="45" y="360" width="1180" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="61" y="387" font-size="13.5" font-weight="700" fill="#B45309">软阈值：L1 的解析直觉</text>
+<text x="61" y="423" font-size="13" fill="#1E293B">单坐标更新：wⱼ ← S(ρⱼ, λ)，其中 S(z,λ) = sign(z)·max(|z|−λ, 0)</text>
+<text x="61" y="448" font-size="13" fill="#1E293B">含义：相关性弱于 λ 的特征被直接置零，强于 λ 的被减去 λ 后保留</text>
+<text x="61" y="473" font-size="13" fill="#1E293B">这就是「稀疏」的来源：不是训练后剪枝，而是在求解过程中天然产生</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>如何在门店模型里正确使用</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">Ridge: min RSS + λΣwᵢ²，闭式解</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">  w = (XᵀX + λI)⁻¹Xᵀy</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">Lasso: min RSS + λΣ|wᵢ|，无闭式解</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">Elastic Net: αL1 + (1−α)L2 混合</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">自由度 ≈ 非零系数个数 → 可估泛化</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">业务落地要点</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">先标准化，否则「面积」被惩罚得比「楼层」重</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">共线特征组：Ridge 会均分权重，Lasso</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">  随机挑一个 → 归因不稳定，优先 Elastic Net</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">稀疏结果必须做稳定性检查（多次重采样）</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">最终交付：系数表 + 置信区间，而非单一分数</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">在未标准化数据上比较 Lasso 与 Ridge → 结论无意义，惩罚尺度不同</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">用 Lasso 选完特征后不做二次拟合 → 系数被系统性低估（收缩偏差）</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">把「被置零」等同于「无因果作用」→ 稀疏是预测导向，不是因果结论</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

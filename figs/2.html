@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>逻辑回归 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>逻辑回归 · C4 分层技术图解</h1>
+    <p>依据广义线性模型（GLM）与最大似然估计框架整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：从线性打分到转化概率</span>
+      <span class="fig-q">核心问题：<b>连续打分如何变成 0-1 之间的概率</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="330" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#0F766E">① 输入</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">门店特征 x：区位类型、业态、</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">  陈列面积、动线长度、租金</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">  周边客流、竞品密度</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">目标 y：是否成交（0/1）</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">或：客流→成交的转化率标签</text><line x1="385" y1="205" x2="455" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="460" y="70" width="380" height="116" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">② 线性打分</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">z = w·x + b，取值范围 (−∞, +∞)</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">不能直接当概率，需要压缩</text><line x1="845" y1="130" x2="915" y2="130" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="920" y="70" width="310" height="116" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="936" y="97" font-size="13.5" font-weight="700" fill="#B45309">③ Sigmoid 压缩</text>
+<text x="936" y="133" font-size="13" fill="#1E293B">p = 1 / (1 + e^(−z))</text>
+<text x="936" y="158" font-size="13" fill="#1E293B">把 z 映射到 (0,1)，单调可逆</text><line x1="705" y1="195" x2="705" y2="265" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="460" y="265" width="770" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="476" y="292" font-size="13.5" font-weight="700" fill="#15803D">④ 输出与决策</text>
+<text x="476" y="328" font-size="13" fill="#1E293B">输出概率 p → 用于排序（哪家店更可能高转化）或阈值判定（是否达到开店门槛）</text>
+<text x="476" y="353" font-size="13" fill="#1E293B">阈值不是 0.5：由「开错店的成本 vs 错过好店的成本」决定，通常后者的机会成本更高</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：损失函数、决策边界与校准</span>
+      <span class="fig-q">核心问题：<b>训练在优化什么、边界长什么样</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="380" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">损失：交叉熵 / 最大似然</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">L = −Σ[y log p + (1−y) log</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">(1−p)]</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">等价于最小化负对数似然</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">为什么不用 MSE：sigmoid 饱和时</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">  梯度消失，交叉熵梯度更稳</text>
+<text x="66" y="258" font-size="13" fill="#1E293B">梯度形式简洁：∇w = Xᵀ(p − y)/n</text><rect x="460" y="70" width="380" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="476" y="97" font-size="13.5" font-weight="700" fill="#1D4ED8">决策边界</text>
+<text x="476" y="133" font-size="13" fill="#1E293B">边界是 z = 0 的超平面</text>
+<text x="476" y="158" font-size="13" fill="#1E293B">在二维特征平面上是一条直线</text>
+<text x="476" y="183" font-size="13" fill="#1E293B">只能表达线性可分结构</text>
+<text x="476" y="208" font-size="13" fill="#1E293B">→ 需要交叉特征或树模型补足</text>
+<text x="476" y="233" font-size="13" fill="#1E293B">  非线性（这也是 GBDT 的主场）</text><rect x="870" y="70" width="360" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="886" y="97" font-size="13.5" font-weight="700" fill="#15803D">概率校准</text>
+<text x="886" y="133" font-size="13" fill="#1E293B">逻辑回归的输出天然接近校准概率</text>
+<text x="886" y="158" font-size="13" fill="#1E293B">（这是它相对树模型的关键优势）</text>
+<text x="886" y="183" font-size="13" fill="#1E293B">若做阈值决策，需检查校准曲线</text>
+<text x="886" y="208" font-size="13" fill="#1E293B">欠采样/过采样会破坏校准，</text>
+<text x="886" y="233" font-size="13" fill="#1E293B">  需在训练后重做 Platt / Isotonic</text><rect x="50" y="400" width="1180" height="116" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#0F766E">门店场景下的实用结论</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">需要「概率本身」而非「排序」时（如预估开业首月转化率区间），逻辑回归比树模型更可靠</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">需要「拟合复杂交互」时（如商圈店×快取店的组合效应），逻辑回归明显不足，应换 GBDT 或加交叉特征</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：训练五步链路</span>
+      <span class="fig-q">核心问题：<b>从原始表到可用模型要经过哪些动作</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="45" y="90" width="215" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="61" y="117" font-size="13.5" font-weight="700" fill="#0F766E">① 编码与清洗</text>
+<text x="61" y="153" font-size="13" fill="#1E293B">类别列编码</text>
+<text x="61" y="178" font-size="13" fill="#1E293B">缺失值填充</text>
+<text x="61" y="203" font-size="13" fill="#1E293B">异常值截断</text><line x1="265" y1="205" x2="315" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="90" width="215" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="336" y="117" font-size="13.5" font-weight="700" fill="#0F766E">② 标准化</text>
+<text x="336" y="153" font-size="13" fill="#1E293B">均值 0 方差 1</text>
+<text x="336" y="178" font-size="13" fill="#1E293B">保证梯度下降</text>
+<text x="336" y="203" font-size="13" fill="#1E293B">  收敛稳定</text><line x1="540" y1="205" x2="590" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="595" y="90" width="215" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="611" y="117" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 参数求解</text>
+<text x="611" y="153" font-size="13" fill="#1E293B">梯度下降 / 牛顿法</text>
+<text x="611" y="178" font-size="13" fill="#1E293B">L2 正则防共线</text>
+<text x="611" y="203" font-size="13" fill="#1E293B">早停</text><line x1="815" y1="205" x2="865" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="870" y="90" width="215" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="886" y="117" font-size="13.5" font-weight="700" fill="#B45309">④ 阈值与校准</text>
+<text x="886" y="153" font-size="13" fill="#1E293B">按成本定阈值</text>
+<text x="886" y="178" font-size="13" fill="#1E293B">校准曲线检查</text>
+<text x="886" y="203" font-size="13" fill="#1E293B">分箱评估</text><line x1="1090" y1="205" x2="1140" y2="205" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1145" y="90" width="90" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1161" y="117" font-size="13.5" font-weight="700" fill="#15803D">⑤ 部署</text>
+<text x="1161" y="153" font-size="13" fill="#1E293B">打分</text>
+<text x="1161" y="178" font-size="13" fill="#1E293B">监控</text>
+<text x="1161" y="203" font-size="13" fill="#1E293B">漂移</text><rect x="45" y="380" width="1190" height="150" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="61" y="407" font-size="13.5" font-weight="700" fill="#B91C1C">每一步的失败模式</text>
+<text x="61" y="441" font-size="11" fill="#1E293B">① 编码不当 → 高基数类别直接 OneHot 会把维度撑爆；缺失值若填 0 会与真实 0 混淆</text>
+<text x="61" y="462" font-size="11" fill="#1E293B">② 未标准化 → 面积（万级）与楼层（个级）量纲差 4 个数量级，梯度下降几乎不动</text>
+<text x="61" y="483" font-size="11" fill="#1E293B">③ 强共线性 → 系数符号翻转，业务解读失败；需 L2 或先做相关性剔除</text>
+<text x="61" y="504" font-size="11" fill="#1E293B">④ 阈值照抄 0.5 → 与开店决策的真实成本结构脱节</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式如何对应到开店决策</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="50" y="70" width="590" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="66" y="97" font-size="13.5" font-weight="700" fill="#B45309">关键公式</text>
+<text x="66" y="133" font-size="13" fill="#1E293B">p = σ(z) = 1/(1+e^(−z))，z = w·x + b</text>
+<text x="66" y="158" font-size="13" fill="#1E293B">L = −(1/n)Σ[y log p + (1−y) log(1−p)]</text>
+<text x="66" y="183" font-size="13" fill="#1E293B">∇w L = (1/n) Xᵀ(p − y)</text>
+<text x="66" y="208" font-size="13" fill="#1E293B">几率比：p/(1−p) = e^(w·x+b)</text>
+<text x="66" y="233" font-size="13" fill="#1E293B">→ wᵢ 每增 1，几率乘 e^wᵢ，可直接解释</text><rect x="660" y="70" width="570" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="676" y="97" font-size="13.5" font-weight="700" fill="#15803D">在门店转化率场景中的用法</text>
+<text x="676" y="133" font-size="13" fill="#1E293B">输出：某候选点位「进店→成交」概率</text>
+<text x="676" y="158" font-size="13" fill="#1E293B">排序：同一预算下优先开概率最高的店</text>
+<text x="676" y="183" font-size="13" fill="#1E293B">阈值：以单店投资回收期倒推最低概率</text>
+<text x="676" y="208" font-size="13" fill="#1E293B">校准：把概率直接乘客流得成交单量</text>
+<text x="676" y="233" font-size="13" fill="#1E293B">监控：按月对比预测与实际，检查漂移</text><rect x="50" y="400" width="1180" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="66" y="427" font-size="13.5" font-weight="700" fill="#B91C1C">常见误用与纠正</text>
+<text x="66" y="463" font-size="13" fill="#1E293B">误用 1：把概率当分数排序后仍按 0.5 卡阈值 → 排序对了，但开店数量决策错了</text>
+<text x="66" y="488" font-size="13" fill="#1E293B">误用 2：用全量数据做目标编码再训练 → 标签泄漏，线上表现大幅低于离线</text>
+<text x="66" y="513" font-size="13" fill="#1E293B">误用 3：只在整体层面评估 AUC，不分区位分层 → 社区店与商圈店的校准误差被平均掉</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

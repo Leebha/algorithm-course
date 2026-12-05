@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NODE 与 soft binning · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>NODE 与 soft binning · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Popov 等，Neural Oblivious Decision Ensembles，ICLR 2020（arXiv 1909.06312）；Yang 等，Deep Neural Decision Trees，ICML WHI 2018（arXiv 1806.06988）。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：软分箱 → 稀疏选列与软路由 → 响应张量 → 多层堆叠</span>
+      <span class="fig-q">核心问题：<b>把树软化之后，哪些部分还可读</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 输入与软分箱</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">每列先做分位数变换</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">数值 → 若干区间隶属</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">切点 β 可训练</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">温度 τ 控制软硬</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 硬切分变可导</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 选列与软路由</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">经典树每层只看一列</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">entmax 把选择变成稀疏权重</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">α = 1.5 时多数权重精确为 0</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">软阈值给出走左/走右概率</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 选哪列、往哪走都可导</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 响应张量</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">深度 d → 2 的 d 次方个叶子</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">每个叶子一组响应值</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">输出 = Σ 响应 × 选择权重</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">⇒ 等价于一张决策表</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 堆叠与平均</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">多层 DenseNet 式拼接</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">浅层输出作为后续输入</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">最终对所有树取平均</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">⇒ 可微的深层 GBDT</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#15803D">这一支在课表里的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">前四阶段：线性与树集成（1-10）、图（11-20）、因果（21-26）、深度学习（31-45）</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第五阶段：46-47 先划边界，48-50 用先验拟合网络，51 TabNet 用顺序稀疏选择，52 把列变 token</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">53 回到树：不放弃树结构，只把「切一刀」与「选哪列」软化，使整棵树可微</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">与 54 的关系：这一支提供「规则型、可解释」的候选，选型仍按有效样本量与实际基线</text><rect x="30" y="525" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="552" font-size="13.5" font-weight="700" fill="#B91C1C">门店转化率场景中的落位</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">场景：145 家门店（45 写字楼 + 60 商圈 + 40 社区）、180 列、按周切片的 panel</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">决策表结构与门店规则天然对齐：区位 × 业态 × 时段 的组合，本质就是多层分裂</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">价值：叶子可读成「某类门店在某个区间组合下的转化率」，比黑箱打分更贴近运营语言</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界：论文默认 2048 棵树、深度 6，即 13.1 万个叶子响应；145 行数据下容量严重过剩</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：软分箱、entmax 选列、软路由与响应张量、多层堆叠</span>
+      <span class="fig-q">核心问题：<b>四个部件各替代了树模型的哪一步硬操作</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">模块一：软分箱（soft binning）</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">做法：一个数值 → 各区间的隶属概率，而非单一区间编号</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">π = softmax((w·x + b) / τ)，w 固定为 1 至 n+1</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">b 由可训练切点 β 构造；τ 为温度，小则接近硬分箱</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">用途：避免小样本下阈值微调导致整批门店预测跳档</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：entmax 特征选择</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">经典树每层只用一个特征，这一步本身不可微</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">entmax 把打分变成稀疏分布，多数项精确为 0</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">f = Σ x_j · entmax(F_ij)，F 为 d × n 的可训练矩阵</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">α = 1.5：比 sparsemax 平滑，比 softmax 稀疏，梯度更稳</text><rect x="30" y="265" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="292" font-size="13.5" font-weight="700" fill="#B45309">模块三：软路由与响应张量</text>
+<text x="46" y="328" font-size="13" fill="#1E293B">同层所有节点共用同一列与同一阈值（oblivious 结构）</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">软路由 c_i = 两类 entmax((f_i − b_i) / τ_i)</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">选择张量 = 各层 [c_i, 1 − c_i] 的外积，共 2^d 项</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">输出 = Σ R × C，R 为 2^d × l 的响应张量，l 常取 1 至 3</text><rect x="650" y="265" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="292" font-size="13.5" font-weight="700" fill="#0F766E">模块四：多层堆叠与训练</text>
+<text x="666" y="328" font-size="13" fill="#1E293B">k 层 NODE：每层 m 棵树，输出拼接后送入下一层</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">DenseNet 式：每层可看到前面所有层的输出</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">最终预测 = 所有层所有树的平均</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">训练：分位数变换 → 数据感知初始化 → QH-Adam → 5 点权重平均</text><rect x="30" y="470" width="1220" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="497" font-size="13.5" font-weight="700" fill="#15803D">四个模块的相互约束</text>
+<text x="46" y="533" font-size="13" fill="#1E293B">软分箱决定「阈值能否学」→ entmax 决定「选哪列」→ 响应张量决定「叶子值」→ DenseNet 决定「能学多深的组合」</text>
+<text x="46" y="558" font-size="13" fill="#1E293B">任一环退化：硬分箱则梯度断裂，softmax 则规则不再稀疏，单层则只能学浅规则</text><rect x="30" y="610" width="1220" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="637" font-size="13.5" font-weight="700" fill="#0F766E">与 GBDT 的机制差别</text>
+<text x="46" y="671" font-size="11" fill="#1E293B">GBDT 用贪心逐棵拟合残差，树之间串行；NODE 端到端一次训练，层之间靠拼接传递</text>
+<text x="46" y="692" font-size="11" fill="#1E293B">GBDT 的分裂是硬阈值，推理极快；NODE 是软阈值，须先预计算稀疏选择向量才能达到同等速度</text>
+<text x="46" y="713" font-size="11" fill="#1E293B">⇒ 论文中 NODE 默认参数在六个数据集上胜过 GBDT 默认；调参后 GBDT 在 Yahoo、Microsoft 反超</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一棵软决策树的四步组装与三项稳定性约束</span>
+      <span class="fig-q">核心问题：<b>一棵树内部算了什么，容量与梯度卡在哪里</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="25" y="60" width="230" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="87" font-size="13.5" font-weight="700" fill="#0F766E">① 分箱</text>
+<text x="41" y="123" font-size="13" fill="#1E293B">每列先做分位数变换</text>
+<text x="41" y="148" font-size="13" fill="#1E293B">切点取首批真实值</text>
+<text x="41" y="173" font-size="13" fill="#1E293B">τ 使样本落在线性区</text>
+<text x="41" y="198" font-size="13" fill="#1E293B">⇒ 每个样本都有梯度</text><line x1="255" y1="157" x2="280" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="285" y="60" width="270" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="301" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">② 选列与路由</text>
+<text x="301" y="123" font-size="13" fill="#1E293B">entmax(F) 得稀疏列权重</text>
+<text x="301" y="148" font-size="13" fill="#1E293B">加权求和得 f</text>
+<text x="301" y="173" font-size="13" fill="#1E293B">两类 entmax 给走左概率</text>
+<text x="301" y="198" font-size="13" fill="#1E293B">输入为 (f − b) 除以 τ</text><line x1="555" y1="157" x2="580" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="585" y="60" width="280" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="601" y="87" font-size="13.5" font-weight="700" fill="#B45309">③ 组装选择张量</text>
+<text x="601" y="123" font-size="13" fill="#1E293B">d 个 [c, 1 − c] 做外积</text>
+<text x="601" y="148" font-size="13" fill="#1E293B">共 2^d 个组合</text>
+<text x="601" y="173" font-size="13" fill="#1E293B">与响应张量逐项相乘求和</text>
+<text x="601" y="198" font-size="13" fill="#1E293B">⇒ 得到一张软决策表</text>
+<text x="601" y="223" font-size="13" fill="#1E293B">层输出 = 拼接 m 棵</text><line x1="865" y1="157" x2="890" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="895" y="60" width="360" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="911" y="87" font-size="13.5" font-weight="700" fill="#15803D">④ 堆叠与输出</text>
+<text x="911" y="123" font-size="13" fill="#1E293B">m 棵树的输出拼接</text>
+<text x="911" y="148" font-size="13" fill="#1E293B">拼接结果进下一层</text>
+<text x="911" y="173" font-size="13" fill="#1E293B">所有层所有树取平均</text>
+<text x="911" y="198" font-size="13" fill="#1E293B">⇒ 回归出单值、分类出概率</text>
+<text x="911" y="223" font-size="13" fill="#1E293B">浅层供结构，深层供组合</text><rect x="25" y="280" width="610" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="41" y="307" font-size="13.5" font-weight="700" fill="#B91C1C">小样本下的容量账（145 家门店）</text>
+<text x="41" y="343" font-size="13" fill="#1E293B">论文默认：1 层 × 2048 棵 × 深度 6 = 13.1 万个叶子响应</text>
+<text x="41" y="368" font-size="13" fill="#1E293B">每棵树另有 F（6 × 180）、b、τ 等参数，合计约 230 万</text>
+<text x="41" y="393" font-size="13" fill="#1E293B">145 行数据 → 每行对应约 1.6 万参数，容量严重过剩</text>
+<text x="41" y="418" font-size="13" fill="#1E293B">⇒ 须先降树数与深度，并改用按门店分组的交叉验证</text>
+<text x="41" y="443" font-size="13" fill="#1E293B">降配参考：256 棵 × 深度 3 = 2048 个叶子，参数约 14 万</text><rect x="650" y="280" width="600" height="204" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="307" font-size="13.5" font-weight="700" fill="#1D4ED8">训练与推理成本</text>
+<text x="666" y="342" font-size="12" fill="#1E293B">训练：8 层 GPU 7 分 42 秒；XGBoost GPU 1 分 13 秒；CatBoost</text>
+<text x="666" y="365" font-size="12" fill="#1E293B"> CPU 41 秒</text>
+<text x="666" y="388" font-size="12" fill="#1E293B">推理：预计算 entmax 稀疏选择向量后，纯 PyTorch 与优化过的 GBDT 相当</text>
+<text x="666" y="411" font-size="12" fill="#1E293B">⇒ 成本主要落在训练端，不在打分端</text>
+<text x="666" y="434" font-size="12" fill="#1E293B">注意：以上为百万行级数据集的口径，145 行不适用</text>
+<text x="666" y="457" font-size="12" fill="#1E293B">小数据下训练时间不是瓶颈，过拟合才是</text><rect x="25" y="490" width="1220" height="125" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="41" y="517" font-size="13.5" font-weight="700" fill="#B45309">三处初始化必须数据感知</text>
+<text x="41" y="551" font-size="11" fill="#1E293B">选列矩阵 F ~ U(0,1)；阈值 b 取首批样本的真实特征值；尺度 τ 使首批样本落在软路由的线性区</text>
+<text x="41" y="572" font-size="11" fill="#1E293B">预处理必须先做分位数变换：直接用原始尺度会让软路由饱和，梯度消失</text>
+<text x="41" y="593" font-size="11" fill="#1E293B">α = 1.5 是论文的固定选择；换 softmax 失去稀疏，换 sparsemax 在部分数据集上更差</text><rect x="25" y="625" width="1220" height="135" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="41" y="652" font-size="13.5" font-weight="700" fill="#0F766E">与硬分箱的对照（门店口径）</text>
+<text x="41" y="687" font-size="12" fill="#1E293B">硬分箱：午间峰值 1200 人切一刀，1190 与 1210 落入不同叶子，预测跳变；调阈值会让一批门店集体跳档</text>
+<text x="41" y="710" font-size="12" fill="#1E293B">软分箱：切点附近得到「部分在左、部分在右」，预测连续变化，阈值可通过梯度学习</text>
+<text x="41" y="733" font-size="12" fill="#1E293B">代价：叶子不再是非 0 即 1，规则须按权重解释，不再是一张干净的二值决策表</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>两个谱系的式子与叶子读数边界，如何对应到门店诊断</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="291" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学机制：两个谱系的式子</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">软分箱：π = softmax((w·x + b) / τ)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">w = [1, 2, ..., n+1] 固定；b 由切点 β 构造</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">DNDT 叶子：对多个特征的 π 做 Kronecker 积</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">输出 = Σ 叶子概率 × 叶子值</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">NODE 选列：f = Σ x_j · entmax(F_ij)</text>
+<text x="46" y="243" font-size="13" fill="#1E293B">NODE 路由：c = 两类 entmax((f − b) / τ)</text>
+<text x="46" y="268" font-size="13" fill="#1E293B">选择张量：C = 各层 [c, 1 − c] 的外积</text>
+<text x="46" y="293" font-size="13" fill="#1E293B">树输出：h = Σ R × C；层输出 = 拼接 m 棵</text>
+<text x="46" y="318" font-size="13" fill="#1E293B">整网输出：所有层所有树的平均</text><rect x="650" y="55" width="600" height="241" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">读数边界：叶子能读到什么程度</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">叶子可读成「某类门店在某个区间组合下的转化率」</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">但叶子权重是软的，读规则须同时给出权重</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">entmax 的列选择说明「用了哪列」，不是因果</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">2^d 个叶子中多数在 145 行上拿不到样本 → 读到的是噪声</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">深度越深，组合越细，可读性与稳定性同时下降</text>
+<text x="666" y="243" font-size="13" fill="#1E293B">小样本下应减深度到 2 至 3 层，牺牲粒度换稳定</text>
+<text x="666" y="268" font-size="13" fill="#1E293B">任何叶子结论都要先在留出门店上复算</text><rect x="30" y="405" width="1220" height="171" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="432" font-size="13.5" font-weight="700" fill="#15803D">门店场景的数值对照</text>
+<text x="46" y="466" font-size="11" fill="#1E293B">背景：145 家门店、180 列、按周 panel；目标为到店 → 成交转化率</text>
+<text x="46" y="487" font-size="11" fill="#1E293B">容量账：2048 棵 × 深度 6 = 13.1 万叶子响应，约为样本数的 900 倍</text>
+<text x="46" y="508" font-size="11" fill="#1E293B">降配后：256 棵 × 深度 3 = 2048 个叶子、参数约 14 万，仍高于同规模 GBDT</text>
+<text x="46" y="529" font-size="11" fill="#1E293B">交叉验证：按门店分组，5 折 × 3 个种子，报告 AUC 区间而非单点</text>
+<text x="46" y="550" font-size="11" fill="#1E293B">⇒ 145 家门店下 NODE 不是首选；门店数上千或门店 × 周约 3000 行后再评估</text><rect x="30" y="595" width="1220" height="140" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="622" font-size="13.5" font-weight="700" fill="#B91C1C">三条常见误用</text>
+<text x="46" y="658" font-size="13" fill="#1E293B">把软分箱当成「自动分箱」，跳过分位数变换 → 软路由饱和，训练不收敛</text>
+<text x="46" y="683" font-size="13" fill="#1E293B">用随机切分评估门店模型 → 同店不同周互相泄漏，指标虚高</text>
+<text x="46" y="708" font-size="13" fill="#1E293B">把 entmax 的列选择当作因果证据 → 只是使用痕迹，不能指导陈列或改造决策</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RCT 随机对照试验 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>RCT 随机对照试验 · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）开篇。因果识别的"金标准"。核心机制：随机分配处理，使处理组与对照组在期望上一切可观测与不可观测特征都相同，组间均值差即为处理的因果效应。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从"有混杂"到"随机对照"</span>
+      <span class="fig-q">核心问题：<b>为什么随机分组能让因果可信</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+        <marker id="arrR" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#B91C1C"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">对比：观察数据（左，混杂偏倚）vs 随机对照试验（右，期望可比）。</text>
+
+      <!-- 左：观察数据 -->
+      <rect x="40" y="60" width="560" height="380" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="92" font-size="14.5" font-weight="700" fill="#B91C1C">观察数据：谁接受处理不是随机的</text>
+      <g font-size="12.5" fill="#991B1B">
+        <!-- 人群 -->
+        <text x="60" y="128" font-weight="700">人群（混杂因素：年龄/商圈/消费力/品牌认知…）</text>
+        <ellipse cx="320" cy="180" rx="220" ry="34" fill="#FEE2E2" stroke="#FCA5A5"/>
+        <text x="240" y="186">自选择：老客户/高商圈/爱尝鲜者更可能领券</text>
+
+        <text x="60" y="252" font-weight="700">结果</text>
+        <line x1="200" y1="214" x2="200" y2="280" stroke="#B91C1C" stroke-width="2" marker-end="url(#arrR)"/>
+        <line x1="440" y1="214" x2="440" y2="280" stroke="#B91C1C" stroke-width="2" marker-end="url(#arrR)"/>
+        <rect x="120" y="285" width="160" height="60" rx="8" fill="#fff" stroke="#FCA5A5"/>
+        <text x="140" y="312" font-weight="700" fill="#B91C1C">处理组（领券）</text>
+        <text x="140" y="332">进店率高 ← 但本就高</text>
+        <rect x="360" y="285" width="160" height="60" rx="8" fill="#fff" stroke="#FCA5A5"/>
+        <text x="380" y="312" font-weight="700" fill="#B91C1C">对照组（未领券）</text>
+        <text x="380" y="332">进店率低 ← 但本就低</text>
+
+        <text x="60" y="380" fill="#B91C1C">→ 均值差 = 处理效应 + 混杂偏倚，无法分离</text>
+        <text x="60" y="410" fill="#64748B">"领券的人本来就更常进店"——相关性≠因果性</text>
+      </g>
+
+      <!-- 右：RCT -->
+      <rect x="640" y="60" width="600" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="660" y="92" font-size="14.5" font-weight="700" fill="#15803D">RCT：随机分配，与个体特征无关</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="660" y="128" font-weight="700">人群</text>
+        <ellipse cx="940" cy="160" rx="220" ry="26" fill="#DCFCE7" stroke="#86EFAC"/>
+        <text x="850" y="166">同一批合格对象</text>
+
+        <text x="660" y="212" font-weight="700">随机分配（抛硬币/随机数）</text>
+        <line x1="880" y1="186" x2="800" y2="240" stroke="#15803D" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="1000" y1="186" x2="1080" y2="240" stroke="#15803D" stroke-width="2" marker-end="url(#arr)"/>
+        <rect x="700" y="245" width="200" height="60" rx="8" fill="#fff" stroke="#86EFAC"/>
+        <text x="720" y="272" font-weight="700" fill="#15803D">处理组（发券）</text>
+        <text x="720" y="292">特征分布 = 总体期望</text>
+        <rect x="980" y="245" width="200" height="60" rx="8" fill="#fff" stroke="#86EFAC"/>
+        <text x="1000" y="272" font-weight="700" fill="#15803D">对照组（不发券）</text>
+        <text x="1000" y="292">特征分布 = 总体期望</text>
+
+        <text x="660" y="345" fill="#166534">→ 两组在期望上一切特征相同（已知+未知），唯一系统性差异=处理</text>
+        <text x="660" y="375" fill="#15803D" font-weight="700">→ 均值差 = 纯因果效应 ATE</text>
+        <text x="660" y="405" fill="#64748B">样本越大，两组特征越趋同（大数定律）</text>
+      </g>
+
+      <!-- 一句话本质 -->
+      <rect x="40" y="470" width="1200" height="100" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="505" font-size="14" font-weight="700" fill="#1D4ED8">RCT 的本质</text>
+      <text x="60" y="538" font-size="13" fill="#1E3A8A">随机分配切断了"混杂因素→处理选择"这条后门路径：在期望上，处理 T 独立于一切预处理变量 X（可观测与不可观测）。这就是因果识别假设——可交换性/无混淆性。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>观察数据里"谁被处理"本身带偏倚；RCT 用随机分配让两组在期望上一模一样，于是均值差干净地等于处理效应。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：随机化平衡了什么</span>
+      <span class="fig-q">核心问题：<b>随机化凭什么连"没测的变量"也能平衡</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">随机化同时平衡三类变量，这是观察性方法（PSM/回归）做不到的。</text>
+
+      <g font-size="13">
+        <!-- 模块1 -->
+        <rect x="40" y="60" width="380" height="240" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+        <text x="60" y="92" font-weight="700" fill="#1D4ED8">① 可观测特征</text>
+        <text x="60" y="124" fill="#1E3A8A">年龄、商圈、消费力、历史进店…</text>
+        <text x="60" y="156" fill="#1E3A8A">观察性方法（PSM/回归）也能平衡这部分</text>
+        <text x="60" y="188" fill="#15803D">RCT：随机分配后两组分布期望一致</text>
+        <text x="60" y="220" fill="#64748B">可用平衡性检验（协变量均值差）验证</text>
+
+        <!-- 模块2 -->
+        <rect x="450" y="60" width="380" height="240" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="470" y="92" font-weight="700" fill="#0F766E">② 不可观测特征</text>
+        <text x="470" y="124" fill="#134E4A">品牌忠诚度、动机、隐性偏好、天气心情…</text>
+        <text x="470" y="156" fill="#B91C1C">观察性方法无法测、无法平衡</text>
+        <text x="470" y="188" fill="#15803D">RCT：随机化连没测的也一起平衡了</text>
+        <text x="470" y="220" fill="#64748B">这是 RCT 成为金标准的根本原因</text>
+
+        <!-- 模块3 -->
+        <rect x="860" y="60" width="380" height="240" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+        <text x="880" y="92" font-weight="700" fill="#B45309">③ 未知混杂</text>
+        <text x="880" y="124" fill="#92400E">你根本没想到、数据里没有的因素</text>
+        <text x="880" y="156" fill="#B91C1C">观察性方法对它完全无解</text>
+        <text x="880" y="188" fill="#15803D">RCT：与处理分配无关，自然平衡</text>
+        <text x="880" y="220" fill="#64748B">观察研究再精巧也无法声称控制了它</text>
+      </g>
+
+      <!-- 分层随机化 -->
+      <rect x="40" y="330" width="1200" height="250" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="60" y="362" font-size="14" font-weight="700" fill="#334155">工程手段：分层随机化（保证关键协变量在两组比例一致）</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="60" y="398">· 先按关键特征分层：如 [城市×商圈等级×新老客]，每层内再随机分处理/对照</text>
+        <text x="60" y="428">· 避免小样本下"处理组全是高线城市、对照组全是低线"的偶然失衡</text>
+        <text x="60" y="458">· 区组随机（block）：控制时间上的季节性/流量波动，保证组间环境同期可比</text>
+        <text x="60" y="488">· 门店场景：同一商圈/同档位门店配对，一店发券一店对照（地理随机化）</text>
+        <text x="60" y="524" fill="#B45309">· 红线：随机单位要与干预匹配——发券到用户就随机用户，补贴门店就随机门店，跨层会污染</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>RCT 的不可替代性在于平衡"没测的"和"没想到的"混杂；分层/区组随机是工程上减少偶然失衡的手段。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：ATE 估计与潜在结果框架</span>
+      <span class="fig-q">核心问题：<b>因果效应在公式上到底怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- Rubin 框架 -->
+      <rect x="40" y="50" width="1200" height="220" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#1D4ED8">潜在结果框架（Rubin Causal Model）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="118">每个个体 i 有两个潜在结果：</text>
+        <text x="80" y="148" font-family="Cambria,serif" font-style="italic">Yᵢ(1)</text>
+        <text x="150" y="148">= 若 i 接受处理的结果（"反事实"——你没让他领券时他会怎样）</text>
+        <text x="80" y="178" font-family="Cambria,serif" font-style="italic">Yᵢ(0)</text>
+        <text x="150" y="178">= 若 i 不接受处理的结果</text>
+        <text x="60" y="212" font-weight="700">个体因果效应 = Yᵢ(1) − Yᵢ(0) —— 但同一人不可能同时观测两者（因果推断的根本难题）</text>
+        <text x="60" y="244" fill="#15803D">RCT 的贡献：用随机分组，让"处理组观测到的 Yᵢ(1)"平均等于"对照组反事实的 Yᵢ(0)"</text>
+      </g>
+
+      <!-- ATE 公式 -->
+      <rect x="40" y="290" width="600" height="240" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="322" font-size="14" font-weight="700" fill="#B45309">平均处理效应 ATE</text>
+      <text x="60" y="366" font-size="18" font-family="Cambria,serif" fill="#92400E">ATE = E[Y(1) − Y(0)]</text>
+      <text x="60" y="404" font-size="15" font-family="Cambria,serif" fill="#92400E">≈ E[Y | T=1] − E[Y | T=0]</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="442">估计量 = 两组样本均值之差</text>
+        <text x="60" y="472">= 处理组平均进店率 − 对照组平均进店率</text>
+        <text x="60" y="502" fill="#15803D">这就是 RCT 下"组间均值差即因果效应"的来源</text>
+      </g>
+
+      <!-- ITT / CATE -->
+      <rect x="660" y="290" width="580" height="240" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="322" font-size="14" font-weight="700" fill="#15803D">两个易混概念</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="680" y="358" font-weight="700">ITT（意向处理分析）</text>
+        <text x="692" y="382">按"随机分到哪组"分析，不管实际有没有领券/参加</text>
+        <text x="692" y="406" fill="#64748B">→ 政策/运营决策口径（发券策略的真实效果）</text>
+        <text x="680" y="440" font-weight="700">CATE（条件平均处理效应）</text>
+        <text x="692" y="464">处理效应对不同人群不同：老客 vs 新客、高商圈 vs 低商圈</text>
+        <text x="692" y="488" fill="#64748B">→ 用异质性分析（后续因果森林期展开）做精细化投放</text>
+      </g>
+
+      <text x="40" y="570" font-size="13" fill="#64748B" font-style="italic">演示用示意数据：处理组进店率 35% vs 对照组 28%，则 RCT 估计 ATE ≈ +7 个百分点（因果，而非相关）。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>个体因果效应永远不可直接观测；RCT 用随机化让组均值差无偏地估计 ATE。运营决策看 ITT，精细化投放看 CATE。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：功效、偏倚与常见陷阱</span>
+      <span class="fig-q">核心问题：<b>RCT 做对了为什么还会得出错结论</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 统计功效 -->
+      <rect x="40" y="50" width="580" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#1D4ED8">实现前提：样本量与统计功效</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="118">· 效应越小、方差越大，所需样本越大</text>
+        <text x="60" y="148">· 功效 1−β（通常 80%）、显著性 α（通常 5%）事先定好</text>
+        <text x="60" y="178">· 不要边跑边看结果反复停（peeking）——会抬高假阳性</text>
+        <text x="60" y="208">· 多指标/多人群比较要做多重检验校正</text>
+        <text x="60" y="244" fill="#B45309">门店场景坑：一个城市就 30 家店，随机单位=门店时样本极小</text>
+        <text x="60" y="272" fill="#64748B">→ 用用户级随机（同店用户分两组）放大样本，或延长实验周期</text>
+      </g>
+
+      <!-- 常见偏倚 -->
+      <rect x="660" y="50" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#B91C1C">常见偏倚（RCT 也会中招）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="680" y="118">· 不依从：分到处理组却没执行（券没核销）→ 用 ITT 保无偏</text>
+        <text x="680" y="148">· 流失/失访：两组流失率不同会引入选择偏倚</text>
+        <text x="680" y="178">· 霍桑效应：知道被实验，行为改变（店员更卖力）</text>
+        <text x="680" y="208">· 溢出/干扰：同商圈对照组被处理组外溢影响（用户跨店）</text>
+        <text x="680" y="238">· 污染：对照组意外拿到处理（券错发）</text>
+        <text x="680" y="274" fill="#B91C1C">→ 设计阶段就防：整群随机、埋点校验、同期对照、最小化跨组接触</text>
+      </g>
+
+      <!-- 适用边界 -->
+      <rect x="40" y="350" width="1200" height="260" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="382" font-size="14" font-weight="700" fill="#0F766E">RCT 的边界与零售落地口径</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="418" font-weight="700">适用（能随机、伦理允许）</text>
+        <text x="80" y="444">促销发券、页面改版、会员权益、新功能灰度、门店补贴、商品陈列 A/B</text>
+        <text x="60" y="480" font-weight="700">不适用（不能随机或有伦理/成本约束）</text>
+        <text x="80" y="506">·  permanently 改变的战略决策（换品牌、关店）无法回头做对照</text>
+        <text x="80" y="532">· 昂贵/不可逆干预、合规不允许随机分组</text>
+        <text x="80" y="566" fill="#64748B">→ 这类只能靠观察性方法（DID/PSM/IV/RD，本队列后续展开）——RCT 是金标准，但不是万能</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>RCT 无偏但有前提：样本量够、无失访/不依从/溢出。能随机就 RCT，不能随机才退而求其次用观察性因果方法。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 开篇定位：</b>RCT 是因果推断的"识别基准"——后续 DID、PSM、IV、RD 都是在"做不了 RCT"时，想办法逼近 RCT 效果的替代性设计。判断任何因果结论的第一问："这相当于在什么假设下做到了 RCT 的随机可比？"
+  </div>
+
+</div>
+</body>
+</html>

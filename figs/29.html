@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>张量基础 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>张量基础 · C4 分层技术图解</h1>
+    <p>主题：阶段 4 第 3 期。前面讲梯度下降、交叉熵，这些运算在工程里到底以什么形状的数据结构流动？答案就是张量——神经网络里一切数据（特征、参数、梯度、损失）的统一容器。本阶段配套门店转化率场景：把不同位置、不同类型门店的特征组织成多维数组。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从标量到张量的层级</span>
+      <span class="fig-q">核心问题：<b>张量到底是什么、和矩阵什么关系</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">张量 = 多维数组。矩阵是二维张量；一维张量是向量；零维张量就是一个数。维度（轴）数越往上加。</text>
+
+      <!-- 0D -->
+      <rect x="40" y="80" width="280" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="115" font-size="14" font-weight="700" fill="#B45309">0D · 标量</text>
+      <text x="60" y="155" font-family="Cambria,serif" font-size="22" fill="#92400E">5.2</text>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="195">shape: () 空</text>
+        <text x="60" y="220">门店示例：某店转化率 0.26</text>
+        <text x="60" y="250" fill="#B45309" font-weight="700">一个数，没有方向</text>
+      </g>
+
+      <!-- 1D -->
+      <rect x="360" y="80" width="280" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="380" y="115" font-size="14" font-weight="700" fill="#15803D">1D · 向量</text>
+      <g font-family="Cambria,serif" font-size="16" fill="#166534">
+        <text x="380" y="155">[0.26, 0.41, 0.19]</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="380" y="195">shape: (3,)</text>
+        <text x="380" y="220">门店示例：一家店三个特征</text>
+        <text x="380" y="240">[客流, 面积, 转化率]</text>
+        <text x="380" y="265" fill="#15803D" font-weight="700">一条线，有长度</text>
+      </g>
+
+      <!-- 2D -->
+      <rect x="680" y="80" width="280" height="200" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="700" y="115" font-size="14" font-weight="700" fill="#1D4ED8">2D · 矩阵</text>
+      <g font-family="Cambria,serif" font-size="14" fill="#1E3A8A">
+        <text x="700" y="148">[0.26, 0.41]</text>
+        <text x="700" y="170">[0.33, 0.18]</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="700" y="205">shape: (2, 2)</text>
+        <text x="700" y="228">门店示例：两家店 × 两个特征</text>
+        <text x="700" y="258" fill="#1D4ED8" font-weight="700">一张表，有行列</text>
+      </g>
+
+      <!-- 3D+ -->
+      <rect x="1000" y="80" width="240" height="200" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="1020" y="115" font-size="14" font-weight="700" fill="#0F766E">3D+ · 张量</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="1020" y="150">shape: (2, 3, 4)</text>
+        <text x="1020" y="178">门店示例：</text>
+        <text x="1020" y="198">2个批次 ×</text>
+        <text x="1020" y="218">3家店 ×</text>
+        <text x="1020" y="238">4个特征</text>
+        <text x="1020" y="265" fill="#0F766E" font-weight="700">一摞表，有深度</text>
+      </g>
+
+      <line x1="320" y1="180" x2="360" y2="180" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="640" y1="180" x2="680" y2="180" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="960" y1="180" x2="1000" y2="180" stroke="#0F766E" stroke-width="2" marker-end="url(#arr)"/>
+
+      <!-- 本质 -->
+      <rect x="40" y="340" width="1200" height="180" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="375" font-size="14" font-weight="700" fill="#0F766E">本质</text>
+      <g font-size="13.5" fill="#134E4A">
+        <text x="60" y="410">· 矩阵是 2D 张量；向量是 1D 张量；标量是 0D 张量。"张量"是它们的总称，不是新东西。</text>
+        <text x="60" y="445">· 神经网络里一切都是张量：输入特征 X、权重 W、梯度 ∂L/∂W、损失 L、激活值，全部按多维数组流动。</text>
+        <text x="60" y="480">· 最关键的属性是 <tspan font-weight="700" fill="#0F766E">shape</tspan>（每个轴多长），shape 对不上是工程报错第一来源。</text>
+      </g>
+
+      <rect x="40" y="550" width="1200" height="80" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="585" font-size="14" font-weight="700" fill="#B45309">为什么深度学习必须用张量</text>
+      <text x="60" y="615" font-size="13" fill="#92400E">张量运算可整块交给 GPU 并行计算；手工 for 循环算 10 万家店 × 50 个特征要几分钟，一次张量矩阵乘法只要几毫秒。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>标量→向量→矩阵→高维张量，轴数递增；神经网络里一切数据都是张量，shape 是第一属性。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：shape、轴、转置、广播</span>
+      <span class="fig-q">核心问题：<b>张量操作最基础的四件事</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- shape -->
+      <rect x="40" y="50" width="580" height="290" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">① shape：每个轴多长</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">X = 1000家店 × 20个特征 → shape (1000, 20)</text>
+        <text x="60" y="155">W = 20个输入 × 1个输出 → shape (20, 1)</text>
+        <text x="60" y="190">y = 1000家店标签 → shape (1000, 1)</text>
+        <text x="60" y="225" fill="#64748B">· 第一个轴=样本轴，第二个轴=特征轴</text>
+        <text x="60" y="255" fill="#64748B">· shape 不匹配 = 维度对不上，直接报错</text>
+        <text x="60" y="295" fill="#1D4ED8" font-weight="700">工程第一习惯：每步打印 tensor.shape</text>
+      </g>
+
+      <!-- 轴 -->
+      <rect x="660" y="50" width="580" height="290" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="85" font-size="14" font-weight="700" fill="#15803D">② axis：沿哪个轴运算</text>
+      <g font-size="13" fill="#166534">
+        <text x="680" y="120">X shape (1000, 20)</text>
+        <text x="680" y="155">· sum(axis=0)：按"店"求和 → shape (20,)</text>
+        <text x="680" y="185">　= 每个特征在 1000 家店上的总和</text>
+        <text x="680" y="220">· sum(axis=1)：按"特征"求和 → shape (1000,)</text>
+        <text x="680" y="250">　= 每家店 20 个特征的合计</text>
+        <text x="680" y="290" fill="#15803D" font-weight="700">axis 选哪个，哪个轴就被"约掉"消失</text>
+      </g>
+
+      <!-- 转置 -->
+      <rect x="40" y="370" width="580" height="290" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="405" font-size="14" font-weight="700" fill="#B45309">③ 转置 T：行列互换</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="440">X (1000, 20) → X.T (20, 1000)</text>
+        <text x="60" y="475">· 门店特征矩阵按特征视角看时需要转置</text>
+        <text x="60" y="510">· 矩阵乘法前必须对齐：(1000,20) × (20,1) 合法</text>
+        <text x="60" y="540">· (1000,20) × (1,20) 不合法，需把后者转成 (20,1)</text>
+        <text x="60" y="580" fill="#B45309" font-weight="700">线性回归 y = X·W 的几何基础</text>
+      </g>
+
+      <!-- 广播 -->
+      <rect x="660" y="370" width="580" height="290" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="680" y="405" font-size="14" font-weight="700" fill="#0F766E">④ 广播 broadcast：小张量自动扩倍</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="680" y="440">X (1000, 20) + bias (20,)</text>
+        <text x="680" y="475">· bias 自动复制 1000 份加到每家店上</text>
+        <text x="680" y="510">· 不需要显式 for 循环，框架自动处理</text>
+        <text x="680" y="545">· 规则：从右往左对齐，维度为 1 的可扩</text>
+        <text x="680" y="585" fill="#0F766E" font-weight="700">偏置项 b 加到每家店，全靠广播</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>shape 是张量的身份证；axis 决定沿哪个方向约简；转置对齐矩阵乘法；广播让偏置自动扩到所有样本。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：三类张量运算</span>
+      <span class="fig-q">核心问题：<b>梯度下降里那些运算到底怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 逐元素 -->
+      <rect x="40" y="50" width="380" height="560" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">A 逐元素运算</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">两个同 shape 张量，位置对位置算</text>
+        <text x="60" y="155" font-family="Cambria,serif">Cᵢⱼ = Aᵢⱼ + Bᵢⱼ</text>
+        <text x="60" y="195" fill="#64748B">例：损失 L 减去梯度更新</text>
+        <text x="60" y="225" font-family="Cambria,serif">W ← W − η · ∂L/∂W</text>
+        <text x="60" y="265" fill="#64748B">· W 和 ∂L/∂W 同 shape</text>
+        <text x="60" y="295" fill="#64748B">· 每个参数独立更新</text>
+        <text x="60" y="335" fill="#64748B">· 激活函数 sigmoid/ReLU 也是逐元素</text>
+        <text x="60" y="375" fill="#1D4ED8" font-weight="700">门店落地：</text>
+        <text x="60" y="405" fill="#64748B">每家店的特征 + 偏置项，逐位置加</text>
+        <text x="60" y="435" fill="#64748B">不需要按店写 1000 次循环</text>
+      </g>
+
+      <!-- 矩阵乘法 -->
+      <rect x="450" y="50" width="380" height="560" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="470" y="85" font-size="14" font-weight="700" fill="#15803D">B 矩阵乘法</text>
+      <g font-size="13" fill="#166534">
+        <text x="470" y="120">核心运算：线性回归/神经网络的主力</text>
+        <text x="470" y="155" font-family="Cambria,serif">Y = X · W</text>
+        <text x="470" y="195" font-size="12" fill="#64748B">X (1000,20) × W (20,1) → Y (1000,1)</text>
+        <text x="470" y="230" fill="#64748B">· 中间 20 必须相同（特征数）</text>
+        <text x="470" y="260" fill="#64748B">· 每家店 20 个特征 × 对应权重求和</text>
+        <text x="470" y="290" fill="#64748B">· 一次算出 1000 家店的预测</text>
+        <text x="470" y="330" fill="#15803D" font-weight="700">门店落地：</text>
+        <text x="470" y="360" fill="#64748B">X=店×特征，W=特征×权重</text>
+        <text x="470" y="390" fill="#64748B">乘积=店×预测值，一次性批量前向</text>
+        <text x="470" y="425" fill="#64748B">GPU 上这是最快的运算之一</text>
+      </g>
+
+      <!-- 约简 -->
+      <rect x="860" y="50" width="380" height="560" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="880" y="85" font-size="14" font-weight="700" fill="#B45309">C 约简运算</text>
+      <g font-size="13" fill="#92400E">
+        <text x="880" y="120">沿某轴把数据"压成一个数"</text>
+        <text x="880" y="155" font-family="Cambria,serif">loss = mean(Lᵢ)</text>
+        <text x="880" y="195" fill="#64748B">例：1000 家店各自的 BCE 损失</text>
+        <text x="880" y="225" fill="#64748B">→ mean() 压成一个平均损失标量</text>
+        <text x="880" y="265" fill="#64748B">· mean/sum/min/max 都是约简</text>
+        <text x="880" y="295" fill="#64748B">· 反向传播时再把梯度"摊回去"</text>
+        <text x="880" y="335" fill="#B45309" font-weight="700">门店落地：</text>
+        <text x="880" y="365" fill="#64748B">一个 batch 的平均损失 = 约简</text>
+        <text x="880" y="395" fill="#64748B">不是某一家店的损失，是整体</text>
+        <text x="880" y="425" fill="#64748B">梯度下降按平均梯度更新参数</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>逐元素做激活/更新、矩阵乘做前向预测、约简算批量平均损失——神经网络前向+反向全靠这三类。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：为什么 GPU 张量这么快</span>
+      <span class="fig-q">核心问题：<b>同样是算 1000×20，为什么快百万倍</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 对比 -->
+      <rect x="40" y="50" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">CPU for 循环（手写）</text>
+      <g font-size="13" fill="#991B1B">
+        <text x="60" y="120">for i in range(1000):</text>
+        <text x="80" y="145">for j in range(20):</text>
+        <text x="100" y="170">c[i][j] = a[i][j] + b[i][j]</text>
+        <text x="60" y="215" fill="#64748B">· CPU 几个核，一步一步算 2 万次</text>
+        <text x="60" y="245" fill="#64748B">· 内存来回搬运，慢</text>
+        <text x="60" y="285" fill="#B91C1C" font-weight="700">→ 10 万家店时分钟级，训练不可行</text>
+      </g>
+
+      <rect x="660" y="50" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="85" font-size="14" font-weight="700" fill="#15803D">GPU 张量运算（PyTorch）</text>
+      <g font-size="13" fill="#166534">
+        <text x="680" y="120" font-family="Cambria,serif">c = a + b</text>
+        <text x="680" y="155" fill="#64748B">· GPU 几千个小核，同时算所有位置</text>
+        <text x="680" y="185" fill="#64748B">· 整块数据进显存，不反复搬运</text>
+        <text x="680" y="215" fill="#64748B">· 矩阵乘走 cuBLAS 高度优化内核</text>
+        <text x="680" y="255" fill="#15803D" font-weight="700">→ 同样 2 万次，毫秒级；</text>
+        <text x="680" y="285" fill="#15803D" font-weight="700">　百万维参数网络训练成为可能</text>
+      </g>
+
+      <!-- 框架对比 + 落地 -->
+      <rect x="40" y="360" width="580" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="395" font-size="14" font-weight="700" fill="#1D4ED8">NumPy vs PyTorch 张量</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="430">· NumPy：CPU 上的多维数组，做数据分析</text>
+        <text x="60" y="460">· PyTorch/TensorFlow：GPU 张量，多一个属性</text>
+        <text x="60" y="490" fill="#64748B">　requires_grad=True → 自动记录梯度</text>
+        <text x="60" y="525" fill="#64748B">· 前向算完，backward() 自动反向传播</text>
+        <text x="60" y="555" fill="#64748B">· 你只管写前向，梯度框架帮你求</text>
+        <text x="60" y="595" fill="#1D4ED8" font-weight="700">→ 这就是深度学习框架的本质：带自动求导的张量库</text>
+      </g>
+
+      <rect x="660" y="360" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="395" font-size="14" font-weight="700" fill="#15803D">门店转化率落地数据流</text>
+      <g font-size="13" fill="#166534">
+        <text x="680" y="430">① X = (batch_size, 20) 门店特征张量</text>
+        <text x="680" y="460">② W = (20, 1) 权重张量，requires_grad</text>
+        <text x="680" y="490">③ 前向：p = sigmoid(X·W + b)  矩阵乘+逐元素</text>
+        <text x="680" y="520">④ 损失：L = BCE(p, y).mean()  约简成标量</text>
+        <text x="680" y="550">⑤ 反向：L.backward()  自动求所有 ∂L/∂W</text>
+        <text x="680" y="580">⑥ 更新：W ← W − η·W.grad  逐元素</text>
+        <text x="680" y="615" fill="#B45309">整段代码 10 行，GPU 上秒级迭代上千家店</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>GPU 并行+显存整块搬运是张量快的根因；深度学习框架=带自动求导的张量库；门店落地六步全在张量上跑。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段衔接：</b>张量是所有深度学习运算的容器。下一期（第30期，本队列收官）「矩阵分解 MF」会回头看张量/矩阵最经典的分解应用——把大矩阵拆成两个小矩阵，这也是推荐系统和 Embedding 的数学根基。
+  </div>
+
+</div>
+</body>
+</html>

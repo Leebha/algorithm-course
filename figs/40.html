@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自注意力 Self-Attention · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>自注意力 Self-Attention · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 40 期。承接 Attention，本期讲 Q/K/V 都来自同一序列的 Self-Attention——Transformer 的核心组件。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：Self-Attention vs 传统 Attention</span>
+      <span class="fig-q">核心问题：<b>Q/K/V 都来自同一个序列意味着什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 传统Attention -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">传统 Attention（跨序列）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="120">· Q 来自 Decoder（输出序列）</text>
+        <text x="60" y="145">· K/V 来自 Encoder（输入序列）</text>
+        <text x="60" y="170">· 是"输出端看输入端"的跨序列注意力</text>
+        <text x="60" y="205" fill="#B45309" font-weight="700">例子：机器翻译</text>
+        <text x="60" y="235">· Q = 正在生成的中文词</text>
+        <text x="60" y="260">· K/V = 输入的英文句子</text>
+        <text x="60" y="285">· 生成中文词时，回头看英文原文</text>
+        <text x="60" y="320" fill="#B45309" font-weight="700">门店场景类比：</text>
+        <text x="60" y="350">· Q = 正在预测的 CVR 目标</text>
+        <text x="60" y="375">· K/V = 周边品牌列表</text>
+        <text x="60" y="400">· 预测 CVR 时，参考周边品牌信息</text>
+        <text x="60" y="440" fill="#B91C1C" font-weight="700">局限：</text>
+        <text x="60" y="470">· 还是需要 RNN 做 Encoder/Decoder</text>
+        <text x="60" y="495">· 串行计算，长序列慢</text>
+        <text x="60" y="520">· 只能做跨序列，序列内部关系建模弱</text>
+        <text x="60" y="560" fill="#B91C1C" font-weight="700">→ 这就是为什么还需要 RNN，不够彻底。</text>
+      </g>
+
+      <!-- Self-Attention -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">Self-Attention（序列内部）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120">· Q/K/V 都来自同一个序列</text>
+        <text x="670" y="145">· 每个位置直接和所有位置算注意力</text>
+        <text x="670" y="170">· 不需要 RNN，不需要串行</text>
+        <text x="670" y="205" fill="#0F766E" font-weight="700">例子：理解一句话</text>
+        <text x="670" y="235">· 输入："动物 没有 穿过 马路 因为 它 累了"</text>
+        <text x="670" y="260">· "它"这个位置，Q=自己，K/V=所有词</text>
+        <text x="670" y="285">· 自动发现"它"和"动物"最相关（权重 0.85）</text>
+        <text x="670" y="320" fill="#0F766E" font-weight="700">门店场景类比：</text>
+        <text x="670" y="350">· 输入：周边 10 个品牌的列表</text>
+        <text x="670" y="375">· 每个品牌 Q=自己，K/V=其他 9 个品牌</text>
+        <text x="670" y="400">· 自动发现：咖啡店和快餐店是互补关系</text>
+        <text x="670" y="425">· 药店和服装店是弱相关</text>
+        <text x="670" y="460" fill="#15803D" font-weight="700">优势：</text>
+        <text x="670" y="490">· 完全并行计算，速度快 10 倍</text>
+        <text x="670" y="515">· 长距离依赖直接建模（第1个词和第100个词直接算）</text>
+        <text x="670" y="540">· 不需要 RNN 了——这就是 Transformer 的起点</text>
+        <text x="670" y="580" fill="#15803D" font-weight="700">→ Self-Attention = 序列内部的"互相参考"机制。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>传统 Attention 是跨序列（Decoder 看 Encoder），Self-Attention 是序列内部互相看；Q/K/V 都来自同一个序列。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：每个位置的表示如何更新</span>
+      <span class="fig-q">核心问题：<b>Self-Attention 之后每个位置变成了什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 流程 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">Self-Attention 计算流程</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">输入：序列 X = [x_1, x_2, ..., x_N]</text>
+        <text x="60" y="145">　每个 x_i 是一个 d 维向量</text>
+        <text x="60" y="180" fill="#B45309" font-weight="700">① 线性变换得到 Q/K/V：</text>
+        <text x="60" y="210" font-family="Cambria,serif">Q = X·W_Q, K = X·W_K, V = X·W_V</text>
+        <text x="60" y="235">· W_Q, W_K, W_V 是可学习的权重矩阵</text>
+        <text x="60" y="260">· 同一个 X 做三次不同的线性变换，得到三个角色</text>
+        <text x="60" y="295" fill="#B45309" font-weight="700">② 算注意力分数：</text>
+        <text x="60" y="325" font-family="Cambria,serif">Attention(Q,K,V) = softmax(QK^T/√d_k)·V</text>
+        <text x="60" y="355">· 对每个位置 i，算它和所有位置 j 的相似度</text>
+        <text x="60" y="380">· 加权汇总所有 V_j，得到新的表示 y_i</text>
+        <text x="60" y="415" fill="#B45309" font-weight="700">③ 输出：</text>
+        <text x="60" y="445">· 输入 X：N 个独立的位置向量</text>
+        <text x="60" y="470">· 输出 Y：N 个"融合了全局信息"的位置向量</text>
+        <text x="60" y="505" fill="#15803D" font-weight="700">→ 每个位置都知道了自己和其他位置的关系。</text>
+      </g>
+
+      <!-- 直觉 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">直觉：从"孤立"到"有关系"</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120" fill="#B45309" font-weight="700">输入（孤立的点）：</text>
+        <text x="670" y="150">　周边品牌列表：[咖啡店, 快餐店, 药店, 服装店, ...]</text>
+        <text x="670" y="175">　每个品牌的 Embedding 是独立的，互相不知道对方</text>
+        <text x="670" y="210" fill="#B45309" font-weight="700">Self-Attention 之后（有关系）：</text>
+        <text x="670" y="240">　咖啡店的新表示 = 0.4·咖啡店 + 0.3·快餐店 + 0.1·药店 + ...</text>
+        <text x="670" y="265">　→ 咖啡店"知道"了周边有快餐店、药店、服装店</text>
+        <text x="670" y="290">　→ 每个品牌的向量都融合了周边所有品牌的信息</text>
+        <text x="670" y="325" fill="#B45309" font-weight="700">和 GNN 的关系：</text>
+        <text x="670" y="355">· GNN：每个节点聚合邻居信息（固定邻居）</text>
+        <text x="670" y="380">· Self-Attention：每个节点动态聚合所有节点信息</text>
+        <text x="670" y="405">· 权重是学出来的，不是预定义的邻居关系</text>
+        <text x="670" y="440" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="670" y="470">· 输入：一个位置周边的 N 个品牌 Embedding</text>
+        <text x="670" y="495">· Self-Attention 之后：每个品牌都"知道"了周边生态</text>
+        <text x="670" y="520">· 最后聚合所有品牌 → 这个位置的生态向量</text>
+        <text x="670" y="560" fill="#15803D" font-weight="700">→ 这就是 Transformer 在推荐/空间建模中的用法。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Self-Attention 把孤立的位置向量变成融合了全局信息的向量；每个位置都知道了自己和其他位置的关系。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：Multi-Head Attention 多头机制</span>
+      <span class="fig-q">核心问题：<b>为什么要做多个头</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 为什么多头 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">Multi-Head Attention：为什么需要多头</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="120">· 单头 Attention：一个权重矩阵，只能学一种关系</text>
+        <text x="60" y="145">· 但数据里有多种关系需要同时捕捉</text>
+        <text x="60" y="180" fill="#B45309" font-weight="700">例子：一句话里的多种关系</text>
+        <text x="60" y="210">　句子："动物 没有 穿过 马路 因为 它 累了"</text>
+        <text x="60" y="235">· 头1：关注指代关系——"它"→"动物"</text>
+        <text x="60" y="260">· 头2：关注因果关系——"累了"→"没有穿过"</text>
+        <text x="60" y="285">· 头3：关注主谓关系——"动物"→"穿过"</text>
+        <text x="60" y="320" fill="#B45309" font-weight="700">门店场景：周边品牌的多种关系</text>
+        <text x="60" y="350">· 头1：关注互补关系——咖啡店↔快餐店</text>
+        <text x="60" y="375">· 头2：关注竞争关系——咖啡店↔咖啡店</text>
+        <text x="60" y="400">· 头3：关注档次关系——奢侈品店↔高端餐饮</text>
+        <text x="60" y="425">· 头4：关注客流共享——写字楼↔便利店</text>
+        <text x="60" y="460" fill="#B45309" font-weight="700">做法：</text>
+        <text x="60" y="490">· 把 d 维向量切成 h 份（比如 d=512, h=8, 每份 64 维）</text>
+        <text x="60" y="515">· 每份独立做 Attention，最后拼回来</text>
+        <text x="60" y="540">· 计算量和单头差不多，但表达能力强很多</text>
+        <text x="60" y="580" fill="#15803D" font-weight="700">→ 多头 = 并行学多种关系，最后融合。</text>
+      </g>
+
+      <!-- 流程 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#1D4ED8">Multi-Head Attention 计算流程</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="670" y="120" fill="#B45309" font-weight="700">输入：X (batch, seq_len, d_model=512)</text>
+        <text x="670" y="150">① 线性投影得到 Q/K/V：</text>
+        <text x="670" y="175">　Q = X·W_Q → (batch, seq, 512)</text>
+        <text x="670" y="200">　K = X·W_K → (batch, seq, 512)</text>
+        <text x="670" y="225">　V = X·W_V → (batch, seq, 512)</text>
+        <text x="670" y="260">② 拆成 h=8 个头：</text>
+        <text x="670" y="285">　Q → (batch, 8, seq, 64)</text>
+        <text x="670" y="310">　K → (batch, 8, seq, 64)</text>
+        <text x="670" y="335">　V → (batch, 8, seq, 64)</text>
+        <text x="670" y="370">③ 每个头独立做 Scaled Dot-Product Attention：</text>
+        <text x="670" y="395">　head_i = softmax(Q_i·K_i^T/√64)·V_i</text>
+        <text x="670" y="420">　→ (batch, 8, seq, 64)</text>
+        <text x="670" y="455">④ 拼接所有头：</text>
+        <text x="670" y="480">　concat(head_1, ..., head_8) → (batch, seq, 512)</text>
+        <text x="670" y="505">⑤ 最后线性投影：</text>
+        <text x="670" y="530">　output = concat·W_O → (batch, seq, 512)</text>
+        <text x="670" y="565" fill="#15803D" font-weight="700">→ 输出维度和输入一样，可以堆叠多层。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>多头 Attention 把向量切多份并行做注意力，每个头学一种关系；计算量和单头差不多，表达能力强很多。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：Self-Attention 为什么能取代 RNN</span>
+      <span class="fig-q">核心问题：<b>相比 RNN，Self-Attention 好在哪里</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 对比 -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">RNN 的三个痛点</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="125">① 串行计算：必须一步一步算，不能并行</text>
+        <text x="60" y="155">　→ 序列长度 N，计算时间 O(N)，GPU 利用率低</text>
+        <text x="60" y="190">② 长距离依赖弱：第1步到第N步要传 N-1 次</text>
+        <text x="60" y="215">　→ 梯度消失，长序列记不住</text>
+        <text x="60" y="250">③ 信息要"流过"整个序列才能传到另一端</text>
+        <text x="60" y="275">　→ 路径长，信息损耗大</text>
+        <text x="60" y="315" fill="#B91C1C" font-weight="700">→ 这就是为什么 Transformer 要抛弃 RNN。</text>
+      </g>
+
+      <!-- Self-Attention优势 -->
+      <rect x="650" y="50" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">Self-Attention 的三个优势</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="125">① 完全并行：所有位置同时算注意力</text>
+        <text x="670" y="155">　→ 计算时间 O(1)（矩阵运算），GPU 利用率高</text>
+        <text x="670" y="190">② 长距离依赖直接建模：任意两个位置直接算</text>
+        <text x="670" y="215">　→ 路径长度 O(1)，没有梯度消失问题</text>
+        <text x="670" y="250">③ 动态权重：每个位置对的权重都可以不一样</text>
+        <text x="670" y="275">　→ 比 RNN 的固定转移矩阵灵活得多</text>
+        <text x="670" y="315" fill="#15803D" font-weight="700">→ 这就是 Transformer 成为大模型基础的原因。</text>
+      </g>
+
+      <!-- 落地 -->
+      <rect x="40" y="400" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#0F766E">在可计算开店模型中的位置</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="470">· 周边品牌列表 = 一个"序列"，每个品牌是一个 token</text>
+        <text x="60" y="500">· Self-Attention 让每个品牌都"看到"周边所有其他品牌</text>
+        <text x="60" y="530">· 多头同时学：互补关系、竞争关系、档次关系、客流共享关系</text>
+        <text x="60" y="565" fill="#B45309" font-weight="700">和 GNN 的区别：</text>
+        <text x="60" y="595">　GNN：邻居关系是预定义的（图结构）</text>
+        <text x="60" y="620">　Self-Attention：邻居关系是学出来的（动态权重）</text>
+        <text x="60" y="655" fill="#15803D" font-weight="700">→ 第 41 期讲完整的 Transformer Encoder 架构。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Self-Attention 完全并行 + 长距离直接建模 + 动态权重，三个优势让它取代了 RNN。</div>
+  </div>
+
+</div>
+</body>
+</html>

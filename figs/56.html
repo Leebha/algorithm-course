@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模糊集与隶属度：业务指标为何边界不清晰 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style><!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head><body><div class="page">
+  <div class="doc-head"><h1>模糊集与隶属度：业务指标为何边界不清晰 · C4 分层技术图解</h1>
+    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店区位与转化率预测场景（商圈店 / 社区店 / 写字楼店的混合点位）。口径声明：文中隶属度均为示意数值，用于说明表达方式；隶属度不是概率，不能直接读作「属于某类的可能性」。</p></div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：原始特征 → 隶属度函数 → 模糊向量 → 下游建模</span>
+      <span class="fig-q">核心问题：<b>一条把「硬标签」改成「程度标签」的流水线由哪几步组成</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="270" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 原始点位特征</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">距购物中心 / 地铁站距离</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">周边写字楼密度</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">社区户数与居住结构</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">客流时段结构（午间 / 周末）</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">⇒ 连续、混合、无硬边界</text><line x1="300" y1="157" x2="320" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="320" y="55" width="330" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="336" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 隶属度函数</text>
+<text x="336" y="118" font-size="13" fill="#1E293B">三角型 / 梯形 / 高斯型</text>
+<text x="336" y="143" font-size="13" fill="#1E293B">把连续特征压到 0~1</text>
+<text x="336" y="168" font-size="13" fill="#1E293B">拐点由业务边界与样本定</text>
+<text x="336" y="193" font-size="13" fill="#1E293B">同一特征可对应多个集合</text>
+<text x="336" y="218" font-size="13" fill="#1E293B">⇒ 输出「像不像」的程度</text><line x1="650" y1="157" x2="670" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="670" y="55" width="300" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="686" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 模糊集合向量</text>
+<text x="686" y="118" font-size="13" fill="#1E293B">商圈 0.6 · 社区 0.3</text>
+<text x="686" y="143" font-size="13" fill="#1E293B">写字楼 0.1（示意）</text>
+<text x="686" y="168" font-size="13" fill="#1E293B">多维软标签，替代硬分类</text>
+<text x="686" y="193" font-size="13" fill="#1E293B">每个分量都有业务语义</text>
+<text x="686" y="218" font-size="13" fill="#1E293B">⇒ 保留混合属性，不强行归一类</text><line x1="970" y1="157" x2="990" y2="157" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="990" y="55" width="260" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1006" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 下游建模</text>
+<text x="1006" y="118" font-size="13" fill="#1E293B">模糊规则 Mamdani / TSK</text>
+<text x="1006" y="143" font-size="13" fill="#1E293B">ANFIS 自适应神经模糊</text>
+<text x="1006" y="168" font-size="13" fill="#1E293B">转化率拟合与潜力打分</text>
+<text x="1006" y="193" font-size="13" fill="#1E293B">改造优先级排序</text>
+<text x="1006" y="218" font-size="13" fill="#1E293B">⇒ 结论可回溯到隶属度</text><rect x="30" y="300" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#0F766E">本期在课程中的位置</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第五阶段处理的是「表格样本 + 硬分类标签」：门店被归为商圈 / 社区 / 写字楼三选一，边界点被强行切开</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">第 56 期进入第六阶段（模糊机器学习），先把标签从非 0 即 1 的集合，扩展成带 0~1 程度的模糊集合</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">后续 57-65 期再讲模糊运算、模糊聚类、规则系统、ANFIS 与落地建模；本期只解决「标签怎么变软」这一步</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">判断标准：混合点位的属性被完整表达，而不是在硬切分处损失掉过渡信息</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：区位是连续程度，不是是非题</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">现实点位常常混合：沿街店既吃商场客流，又服务周边居民，午间有白领、周末有家庭客</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">硬标签只能选一类，等于丢弃其余属性；模糊向量允许一个点位同时对多个集合有非零隶属度</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">隶属度刻画「偏向哪一类、偏向多少」，运营可以直接理解「这家店商圈属性 0.6」的业务含义</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">本期不做预测建模：先把输入侧的软标签表达清楚，后续规则与网络才有可解释的前件可用</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">注意：隶属度分量之间不必加总为 1，这是它与概率分布的关键区别（见图 3、图 4）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：论域集合 / 函数设计 / 隶属赋值 / 向量落地</span>
+      <span class="fig-q">核心问题：<b>四个模块各自交付什么，哪一步最容易混入主观偏差</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#0F766E">模块一：论域与模糊集合</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">论域 U：全部待评估门店点位（含在营与待开）</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">定义模糊集合：商圈店、社区店、写字楼店</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">可再定义：高客流、高转化潜力、改造敏感型</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">每个集合对应一条可被运营复述的业务语义</text><rect x="650" y="60" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：隶属度函数设计</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">三角型：单峰过渡，适合有明确最佳距离的特征</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">梯形：平顶区间，适合「一段范围内都算强属性」</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">高斯型：平滑衰减，适合连续程度随距离扩散</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">函数形状与拐点由业务边界、样本分布共同确定</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">模块三：隶属度赋值</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">距商场 500m 内：商圈隶属度趋近 1</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">2000m 以外：商圈隶属度趋近 0</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">中间区间平滑过渡，不出现硬切断点</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">同一点位对多个集合分别打分，得到隶属度向量</text><rect x="650" y="300" width="600" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">模块四：向量存储与下游使用</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">用隶属度向量替代「三选一」的硬分类标签</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">向量分量作为模型特征，或作为规则前件</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">输出可解释：每个分量对应一条业务属性强度</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">小样本新店可先由专家先验给初始函数，再用样本校准</text>
+<text x="666" y="463" font-size="13" fill="#1E293B">函数参数随版本冻结，变更视为一次口径更新</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#B91C1C">模块五：边界与常见误用</text>
+<text x="46" y="607" font-size="12.5" fill="#1E293B">隶属度 ≠ 概率：它衡量「多大程度像这一类」，不是「属于这一类的可能性」，不能直接当置信度用</text>
+<text x="46" y="630" font-size="12.5" fill="#1E293B">主观性集中在模块二：函数形状、拐点、阈值由人设定，不同专家可能给出不同结果，必须经样本与业务口径复核</text>
+<text x="46" y="653" font-size="12.5" fill="#1E293B">模糊集本身没有预测能力：它只做软标签表达，必须搭配模糊规则、模糊聚类或神经网络才能完成拟合</text>
+<text x="46" y="676" font-size="12.5" fill="#1E293B">高维风险：模糊集合堆叠过多，隶属度组合与规则数量快速爆炸，需控制集合数量与维度</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：集合定义、隶属曲线、向量示例与入模方式</span>
+      <span class="fig-q">核心问题：<b>从原始特征到隶属度向量，每一步在数学上具体怎么算</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="60" width="600" height="215" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算一：经典集合 vs 模糊集合</text>
+<text x="46" y="123" font-size="13" fill="#1E293B">经典集合：特征函数 χ_A(x) ∈ {0, 1}，要么属于要么不属于</text>
+<text x="46" y="148" font-size="13" fill="#1E293B">模糊集合：隶属度 μ_A(x) ∈ [0, 1]，连续程度</text>
+<text x="46" y="173" font-size="13" fill="#1E293B">过渡地带不再被强行归入某一类</text>
+<text x="46" y="198" font-size="13" fill="#1E293B">一个模糊集合可写作 A = { (x, μ_A(x)) : x ∈ U }</text>
+<text x="46" y="223" font-size="13" fill="#1E293B">μ=0 完全不属于，μ=1 完全属于，中间为部分属于</text>
+<text x="46" y="248" font-size="13" fill="#1E293B">边界点保留为连续值，而不是被 0/1 切平</text><rect x="650" y="60" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="87" font-size="13.5" font-weight="700" fill="#B45309">计算二：三类隶属度曲线</text>
+<text x="666" y="123" font-size="13" fill="#1E293B">三角型：μ = max(0, 1 − |x − a| / b)，a 为峰值点</text>
+<text x="666" y="148" font-size="13" fill="#1E293B">梯形：两段线性 + 平顶区间，平顶内 μ=1</text>
+<text x="666" y="173" font-size="13" fill="#1E293B">高斯型：μ = exp(−(x − c)² / 2σ²)，平滑衰减</text>
+<text x="666" y="198" font-size="13" fill="#1E293B">x 为归一化后的特征距离；不同集合可用不同曲线</text>
+<text x="666" y="223" font-size="13" fill="#1E293B">拐点与宽度对应业务上「强 / 弱属性」的经验边界</text><rect x="30" y="300" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#1D4ED8">计算三：多点位隶属度示例（示意）</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">沿街混合点：商圈 0.6 · 社区 0.3 · 写字楼 0.1</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">纯写字楼：商圈 0.05 · 社区 0.1 · 写字楼 0.9</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">纯社区：商圈 0.15 · 社区 0.8 · 写字楼 0.05</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">分量和不必等于 1：0.6+0.3+0.1=1 只是巧合，不是约束</text><rect x="650" y="300" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算四：向量如何进入模型</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">方式 A：隶属度分量直接作为数值特征送入模型</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">方式 B：作为规则前件，激活强度由隶属度组合得到</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">规则合取常用 t-norm（取小或乘积），析取用 t-conorm</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">激活强度再加权汇总，得到规则结论与打分</text><rect x="30" y="545" width="1220" height="155" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">数值示意：一条可复现的赋值流程</text>
+<text x="46" y="607" font-size="12.5" fill="#1E293B">先把距离、密度、户数等原始特征归一化到 [0,1]，再分别过对应隶属度函数，输出两位小数的示意隶属度</text>
+<text x="46" y="630" font-size="12.5" fill="#1E293B">新店缺样本时，先由运营专家给出初始函数与拐点；有积累后再用样本分布校准曲线参数</text>
+<text x="46" y="653" font-size="12.5" fill="#1E293B">每次校准记录版本：特征清单、函数类型、拐点、样本窗口，保证他人可复算同一组隶属度</text>
+<text x="46" y="676" font-size="12.5" fill="#1E293B">下游只接收隶属度向量，不直接消费未经处理的原始距离，避免口径在模型侧再次被硬切分</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与工程落地：软边界、主观性、概率之别与禁忌</span>
+      <span class="fig-q">核心问题：<b>为什么软边界更贴合零售场景，哪些做法会把模糊集用成概率或硬分类</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">数学：为什么需要软边界</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">零售区位天然连续，距离与密度没有客观分界线</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">硬切分会在边界点放大标签抖动，同类点位标签不一致</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">软标签保留过渡信息，降低标签噪声，提升可解释性</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">混合属性被显式表达，模型不必靠隐式特征去猜</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">结论可回溯：打分高可对应到哪条隶属度分量</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">数学：主观性从哪里来</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">隶属度函数的类型、拐点、宽度由人为设定</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">不同专家配置不同，隶属度结果随之不同</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">需用样本分布与业务口径复核，不能照搬他人参数</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">主观性应被记录为版本与假设，而不是藏在代码里</text><rect x="30" y="315" width="600" height="241" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="342" font-size="13.5" font-weight="700" fill="#B91C1C">数学：隶属度与概率的区别</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">概率：重复抽样下某事件发生的可能性，回答「是哪一类」</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">隶属度：对象与概念的相似 / 贴合程度，回答「有多像」</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">概率分布分量和通常为 1；隶属度分量无此约束</text>
+<text x="46" y="453" font-size="13" fill="#1E293B">不能把 μ=0.6 解释成「60% 概率是商圈店」</text>
+<text x="46" y="478" font-size="13" fill="#1E293B">若要处理隶属度本身的不确定，属于二型模糊的范畴</text>
+<text x="46" y="503" font-size="13" fill="#1E293B">本期为一型模糊：每个对象对每个集合给一个确定隶属度</text>
+<text x="46" y="528" font-size="13" fill="#1E293B">概率模型与模糊系统可互补，但概念不可互相替代</text><rect x="650" y="315" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="342" font-size="13.5" font-weight="700" fill="#0F766E">工程：把软标签做成可复现件</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">固化：特征清单、函数类型、拐点、参数版本号</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">产物：每个点位输出隶属度向量表，供运营解读</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">小样本先走专家规则，样本足够再学习函数参数</text>
+<text x="666" y="453" font-size="13" fill="#1E293B">回归：函数或口径变更视为新版本，需重跑对照样本</text><rect x="30" y="585" width="1220" height="120" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="612" font-size="13.5" font-weight="700" fill="#B91C1C">三条落地禁忌</text>
+<text x="46" y="645" font-size="10" fill="#1E293B">把隶属度当概率，直接当作分类置信度或胜率 → 概念错位，决策口径错误</text>
+<text x="46" y="664" font-size="10" fill="#1E293B">退回单一硬标签，丢弃点位的混合属性 → 过渡信息丢失，边界点位被误判</text>
+<text x="46" y="683" font-size="10" fill="#1E293B">高维堆叠过多模糊集合 → 隶属度组合与规则数量爆炸，计算和调参成本失控</text><rect x="30" y="720" width="1220" height="30" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="747" font-size="13.5" font-weight="700" fill="#15803D"></text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+</div></body></html>

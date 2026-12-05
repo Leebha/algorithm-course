@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>超图 &amp; 超边基础 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>超图 &amp; 超边基础 · C4 分层技术图解</h1>
+    <p>主题：从普通图（边=两点连线）扩展到超图（超边=任意多个节点的高阶关系集合）。核心结构：关联矩阵 H、两阶段消息传递（节点→超边→节点）。衔接第 11/14/17 期图基础、谱理论与邻域传播主线。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：普通图 vs 超图</span>
+      <span class="fig-q">核心问题：<b>超边和普通边差在哪、解决什么问题</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">任务定位：普通图的边只能连接 2 个节点（两两关系）；超图的超边可连接任意 k 个节点（k 元组关系），天然表达"一组节点同属一个事件"</text>
+
+      <!-- 普通图 -->
+      <rect x="40" y="60" width="560" height="290" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="60" y="92" font-size="15" font-weight="700" fill="#334155">普通图 G=(V,E)：边 = 两点连线</text>
+      <circle cx="140" cy="180" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="140" y="186" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">1</text>
+      <circle cx="240" cy="140" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="240" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">2</text>
+      <circle cx="250" cy="240" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="250" y="246" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">3</text>
+      <circle cx="360" cy="190" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="360" y="196" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">4</text>
+      <line x1="158" y1="172" x2="222" y2="148" stroke="#64748B" stroke-width="2"/>
+      <line x1="158" y1="190" x2="232" y2="230" stroke="#64748B" stroke-width="2"/>
+      <line x1="258" y1="222" x2="342" y2="200" stroke="#64748B" stroke-width="2"/>
+      <line x1="258" y1="148" x2="342" y2="180" stroke="#64748B" stroke-width="2"/>
+      <text x="60" y="310" font-size="12.5" fill="#64748B">局限："1、2、3 同属一次购买"这类 3 元关系，只能拆成 1-2、1-3、2-3 三条边，</text>
+      <text x="60" y="332" font-size="12.5" fill="#64748B">且无法区分"一起"和"两两分别"。</text>
+
+      <!-- 超图 -->
+      <rect x="640" y="60" width="600" height="290" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="660" y="92" font-size="15" font-weight="700" fill="#15803D">超图 G=(V,E)：超边 = 节点子集（任意大小）</text>
+      <!-- 超边 e1 椭圆包围 1,2,3 -->
+      <ellipse cx="800" cy="190" rx="95" ry="80" fill="rgba(21,128,61,0.12)" stroke="#15803D" stroke-width="2" stroke-dasharray="0"/>
+      <text x="730" y="125" font-size="12.5" font-weight="700" fill="#15803D">e1={1,2,3}</text>
+      <circle cx="760" cy="170" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="760" y="176" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">1</text>
+      <circle cx="830" cy="150" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="830" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">2</text>
+      <circle cx="820" cy="230" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="820" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">3</text>
+      <!-- 超边 e2 包围 3,4 -->
+      <ellipse cx="960" cy="220" rx="75" ry="60" fill="rgba(180,83,9,0.12)" stroke="#B45309" stroke-width="2"/>
+      <text x="930" y="168" font-size="12.5" font-weight="700" fill="#B45309">e2={3,4}</text>
+      <circle cx="970" cy="230" r="18" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+      <text x="970" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">4</text>
+      <text x="660" y="310" font-size="12.5" fill="#166534">优势：超边整体表达"同时共现"，节点 3 同时属于 e1、e2，自然承担桥梁。</text>
+
+      <!-- 等价关系 -->
+      <rect x="40" y="380" width="1200" height="110" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="412" font-size="14" font-weight="700" fill="#1D4ED8">关键事实</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="446">· 普通图 = 超图的特例：每条超边大小 |e|=2 时，超图退化为普通图。</text>
+        <text x="60" y="474">· 关联是核心：节点 v 属于哪些超边、超边 e 包含哪些节点——用关联矩阵 H 统一描述（见图 2）。</text>
+      </g>
+
+      <!-- 场景 -->
+      <rect x="40" y="510" width="1200" height="130" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="542" font-size="14" font-weight="700" fill="#0F766E">零售/空间建模场景映射</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="576">· 购物篮：一笔订单同时购买的多个商品 = 一条超边（共购关系是 k 元组，不是两两）</text>
+        <text x="60" y="606">· 商圈共现：一个商圈同业态出现的多品牌 = 超边；文档-词、论文-作者、用户-多商品同属此模型</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>普通边只能两两连接，超边把"一组节点同时共现"作为整体关系。购物篮是最典型的超图：一个篮子 k 个商品，天然 k 元超边。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：关联矩阵、度数与两阶段传播</span>
+      <span class="fig-q">核心问题：<b>超图怎么被机器表示、信息怎么流动</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 关联矩阵 -->
+      <rect x="40" y="50" width="560" height="330" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B45309">关联矩阵 H（节点 × 超边）</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="118">H(v,e) = 1 若节点 v 属于超边 e，否则 0</text>
+        <text x="60" y="150">节点度：d(v) = Σ_e H(v,e)（v 参与多少超边）</text>
+        <text x="60" y="180">超边度：δ(e) = Σ_v H(v,e)（e 含多少节点）</text>
+        <text x="60" y="216">· 对角节点度矩阵 D_v = diag(d(v))</text>
+        <text x="60" y="246">· 对角超边度矩阵 D_e = diag(δ(e))</text>
+        <text x="60" y="282" fill="#64748B">邻接关系可由 H Hᵀ 导出（两节点同属超边则相关），</text>
+        <text x="60" y="308" fill="#64748B">但超图保留了"同属一条超边"的高阶信息，不压扁为两两。</text>
+      </g>
+
+      <!-- 两阶段传播 -->
+      <rect x="640" y="50" width="600" height="330" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="660" y="82" font-size="14" font-weight="700" fill="#15803D">两阶段消息传递（区别于普通图一跳直达）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="660" y="120">① 节点 → 超边：聚合该超边内所有节点</text>
+        <text x="660" y="148">  m_e = AGG_{v∈e} ( h_v )</text>
+        <text x="660" y="180">② 超边 → 节点：超边把信息广播回其成员</text>
+        <text x="660" y="208">  h_v' = UPDATE( h_v , AGG_{e∋v} ( m_e ) )</text>
+        <text x="660" y="246" fill="#64748B">为何两步：普通图邻居即边；超图里节点不直接相邻，</text>
+        <text x="660" y="272" fill="#64748B">必须经"超边"这个中介中转，才能在同组节点间传播。</text>
+        <text x="660" y="308" fill="#64748B">数学形式（超图 GCN）：H' = D_v^{-1/2} H W_e D_e^{-1} Hᵀ D_v^{-1/2} H W_v</text>
+      </g>
+
+      <!-- 数据流 -->
+      <rect x="40" y="410" width="1200" height="230" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="442" font-size="14" font-weight="700" fill="#0F766E">端到端数据流</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="476">共现事件（订单/商圈/文档）→ 实例化为超边集合 → 构建关联矩阵 H</text>
+        <text x="60" y="506">→ 节点特征初始化 → 两阶段传播 T 轮 → 节点/超边嵌入</text>
+        <text x="60" y="536">→ 下游任务：节点分类（商品/商圈标签）、聚类（品类发现）、链路预测（共购推荐）</text>
+        <text x="60" y="572" fill="#64748B">经典文献：Zhou, Huang &amp; Schölkopf, 2006（超图学习/谱）；HyperGCN（Yadati et al. 2019）；</text>
+        <text x="60" y="598" fill="#64748B">  谱聚类推广到超图是第 14 期谱图理论的高阶版本。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>超图的机器表示=关联矩阵 H；信息流动必须经"节点→超边→节点"两跳，不能像普通图那样一跳直达。两阶段是超图区别于普通 GNN 的结构特征。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数值演算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：示例超图的关联矩阵与一次传播</span>
+      <span class="fig-q">核心问题：<b>关联矩阵长什么样、一次传播怎么算</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">示例：节点 V={1,2,3,4}，超边 e1={1,2,3}（一笔共购）、e2={3,4}（另一次共购）。节点初值 h_v 为一维标量（演示用示意数据）。</text>
+
+      <!-- 超图示意 -->
+      <g>
+        <ellipse cx="200" cy="180" rx="120" ry="100" fill="rgba(21,128,61,0.12)" stroke="#15803D" stroke-width="2"/>
+        <text x="110" y="100" font-size="13" font-weight="700" fill="#15803D">e1={1,2,3}</text>
+        <ellipse cx="380" cy="230" rx="90" ry="70" fill="rgba(180,83,9,0.12)" stroke="#B45309" stroke-width="2"/>
+        <text x="340" y="168" font-size="13" font-weight="700" fill="#B45309">e2={3,4}</text>
+        <circle cx="160" cy="160" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="160" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">1</text>
+        <circle cx="230" cy="150" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="230" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">2</text>
+        <circle cx="250" cy="240" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="250" y="246" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">3</text>
+        <circle cx="400" cy="240" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="400" y="246" text-anchor="middle" font-size="12" font-weight="700" fill="#1D4ED8">4</text>
+      </g>
+
+      <!-- 关联矩阵 -->
+      <rect x="560" y="70" width="330" height="290" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="580" y="102" font-size="14" font-weight="700" fill="#334155">关联矩阵 H（4×2）</text>
+      <g font-size="14" fill="#475569" font-family="monospace">
+        <text x="600" y="140">      e1  e2</text>
+        <text x="600" y="172">1 [  1   0 ]</text>
+        <text x="600" y="202">2 [  1   0 ]</text>
+        <text x="600" y="232">3 [  1   1 ]</text>
+        <text x="600" y="262">4 [  0   1 ]</text>
+      </g>
+      <g font-size="12" fill="#64748B">
+        <text x="580" y="300">d(v)：d₁=1, d₂=1, d₃=2, d₄=1</text>
+        <text x="580" y="326">δ(e)：δ₁=3, δ₂=2</text>
+      </g>
+
+      <!-- 传播演算 -->
+      <rect x="920" y="70" width="320" height="290" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="940" y="102" font-size="14" font-weight="700" fill="#0F766E">一次传播（取平均）</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="940" y="136">初值：h₁=1,h₂=0,h₃=1,h₄=0</text>
+        <text x="940" y="166">① 节点→超边（均值）：</text>
+        <text x="952" y="192">m_e1=(1+0+1)/3=0.667</text>
+        <text x="952" y="218">m_e2=(1+0)/2=0.5</text>
+        <text x="940" y="248">② 超边→节点（均值回传）：</text>
+        <text x="952" y="274">h₁'=m_e1=0.667</text>
+        <text x="952" y="300">h₃'=(m_e1+m_e2)/2=0.583</text>
+        <text x="952" y="326">h₄'=m_e2=0.5</text>
+      </g>
+
+      <!-- 解读 -->
+      <rect x="40" y="390" width="1200" height="250" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="422" font-size="14" font-weight="700" fill="#1D4ED8">演算解读</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="456">· 节点 1、2 只在 e1 中，只收到 e1 的聚合信息（0.667）；节点 4 只在 e2 中，收到 0.5。</text>
+        <text x="60" y="486">· 节点 3 同时属于 e1、e2，是"桥梁节点"，融合两条超边信息（0.583）——它同时连接两组商品。</text>
+        <text x="60" y="516">· 对照普通图：若把 e1 压扁成 1-2、1-3、2-3 三条边，会丢失"1、2、3 是同一次共购"这个高阶语义。</text>
+        <text x="60" y="546">· 业务含义：商品 1、2 通过商品 3（同时出现在两笔订单）产生间接关联，实现跨订单的品类推荐。</text>
+        <text x="60" y="582" fill="#64748B">注：实际 GNN 中权重 W、归一化 D_v^{-1/2}D_e^{-1} 会让数值更复杂；此处取平均仅演示信息流方向。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>关联矩阵 H 是超图的"邻接表"；一次传播=先按超边聚合节点，再按超边广播回节点。桥梁节点（同时属于多条超边）承担跨组信息融合。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：超图分割、变体与局限</span>
+      <span class="fig-q">核心问题：<b>超图怎么分割/聚类、工程坑在哪</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 超图谱/分割 -->
+      <rect x="40" y="50" width="700" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B45309">超图分割与谱（第 14 期的高阶推广）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="118">· 目标：把节点划分为组，使"跨组超边"数量/权重尽量小</text>
+        <text x="60" y="148">· 超边割：一条超边若部分节点在组 A、部分在组 B，则被"切断"</text>
+        <text x="60" y="178">· 超图拉普拉斯（Zhou 2006）：L = I - D_v^{-1/2} H W_e D_e^{-1} Hᵀ D_v^{-1/2}</text>
+        <text x="60" y="208">  W_e 为超边权重（如共购频次），最小化割 ≈ 取 L 的最小特征向量</text>
+        <text x="60" y="244" fill="#64748B">· 超图聚类 = 谱聚类在高阶关系上的版本；</text>
+        <text x="60" y="270" fill="#64748B">  用于发现"经常一起出现的商品组/商圈业态组"。</text>
+      </g>
+
+      <!-- 变体 -->
+      <rect x="780" y="50" width="460" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="800" y="82" font-size="14" font-weight="700" fill="#15803D">常见变体与工具</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="800" y="116">· 加权超边：共购次数/商圈规模作边权</text>
+        <text x="800" y="146">· 有向超图、动态超图（时间窗订单流）</text>
+        <text x="800" y="176">· HyperGCN / UniGNN / HypergraphSAGE</text>
+        <text x="800" y="206">· 库：PyG (torch_geometric)、HyperGCN 官方实现</text>
+        <text x="800" y="236">· 与普通图 GNN 关系：超图 GNN 是其高阶推广；</text>
+        <text x="800" y="262" fill="#64748B">  |e|=2 时两阶段退化为普通一跳传播。</text>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="40" y="380" width="1200" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="412" font-size="14" font-weight="700" fill="#B91C1C">局限与工程注意点</text>
+      <line x1="60" y1="422" x2="1220" y2="422" stroke="#FECACA"/>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="72" y="452">· 超边规模不均：一笔大订单含几十个商品 vs 两商品订单 → δ(e) 差异大，需归一化/截断</text>
+        <text x="72" y="482">· 计算成本：节点经超边中转两跳，复杂度与超边总量相关，超大购物篮需分桶/采样</text>
+        <text x="72" y="512">· 信息压扁风险：过度聚合会稀释超边内个体差异，需保留节点自身特征（UPDATE 融合 h_v）</text>
+        <text x="72" y="542">· 何时用普通图即可：关系确实是两两（好友、转账）时，不必上超图，徒增复杂度</text>
+        <text x="72" y="572">· 评估：超图无统一"链路预测"口径，多用节点分类准确率/聚类 NMI 与普通图基线对比</text>
+        <text x="72" y="608" fill="#64748B">· 决策准则：数据天然以"集合/事件"为单位共现（篮子、文档、场次）→ 超图；否则普通图足够</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>超图分割=最小化跨组超边，谱拉普拉斯是第 14 期的高阶版。核心工程权衡：高阶共现语义 vs 超边规模不均带来的计算与稀释问题。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>超图 = 边可连接任意多节点的图；关联矩阵 H 是核心表示；信息经"节点→超边→节点"两阶段传播。购物篮、商圈共现、文档-词是天然超图。普通图是 |e|=2 的特例。与第 14 期谱理论、第 17 期邻域传播一脉相承——只是把"两两邻居"升级为"同属一个高阶事件"。
+  </div>
+
+</div>
+</body>
+</html>

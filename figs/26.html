@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>因果森林 & Uplift · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>因果森林 & Uplift · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）收官。前面 RCT/DID/PSM/IV/IPW 估的是"一个平均效应 ATE"；本期回答"效应在谁身上大、在谁身上小"——条件平均处理效应 CATE(x)。因果森林（Wager &amp; Athey 2018）用诚实树逐片估 CATE；Uplift 建模把 CATE 落成"四类人群"，指导营销预算只发给可说服者。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：从"一个平均效应"到"每个人的效应"</span>
+      <span class="fig-q">核心问题：<b>为什么 ATE 不够用、需要 CATE</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">ATE 告诉你"平均涨了 5pp"；CATE 告诉你"高意向用户涨 12pp、低意向用户涨 0pp"——预算该投给谁一目了然。</text>
+
+      <!-- 左：ATE -->
+      <rect x="40" y="60" width="380" height="380" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#1D4ED8">ATE：一个全局平均数</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="128" font-family="Cambria,serif">ATE = E[Y(1)−Y(0)] ≈ +5pp</text>
+        <text x="60" y="160" fill="#64748B">发券让全体进店率平均涨 5pp</text>
+        <text x="60" y="200" font-weight="700" fill="#B91C1C">问题：</text>
+        <text x="60" y="228">· 不知道涨在谁身上</text>
+        <text x="60" y="256">· 高意向老客本来就会来（浪费券）</text>
+        <text x="60" y="284">· 低意向用户发了也不来（浪费）</text>
+        <text x="60" y="312">· 真能被券撬动的人可能被平均掉</text>
+        <text x="60" y="356" fill="#64748B">→ 预算只能"全员发"或"不发"</text>
+        <text x="60" y="384" fill="#64748B">→ ROI 无法优化</text>
+      </g>
+
+      <!-- 中：CATE -->
+      <rect x="450" y="60" width="380" height="380" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="470" y="92" font-size="14" font-weight="700" fill="#B45309">CATE(x)：每个人的效应</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="470" y="128" font-family="Cambria,serif">CATE(x) = E[Y(1)−Y(0) | X=x]</text>
+        <text x="470" y="160" fill="#64748B">给定这个用户的特征 x，他被发券后</text>
+        <text x="470" y="188" fill="#64748B">进店率会涨多少</text>
+        <text x="470" y="228" font-weight="700">示意（演示用示意数据）：</text>
+        <text x="485" y="256">· 新客+高浏览：CATE ≈ +12pp</text>
+        <text x="485" y="284">· 老客+高频：CATE ≈ +1pp</text>
+        <text x="485" y="312">· 沉默用户：CATE ≈ −2pp（反作用）</text>
+        <text x="470" y="352" fill="#15803D" font-weight="700">→ 只给 CATE 高的人发券</text>
+        <text x="470" y="380" fill="#15803D" font-weight="700">→ 预算精准投放、ROI 最大化</text>
+      </g>
+
+      <!-- 右：因果森林 -->
+      <rect x="860" y="60" width="380" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="880" y="92" font-size="14" font-weight="700" fill="#15803D">因果森林：估 CATE 的工具</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="880" y="128" font-weight="700">Wager &amp; Athey (2018)</text>
+        <text x="880" y="160" fill="#64748B">专门为估 CATE 设计的随机森林</text>
+        <text x="880" y="196" font-weight="700">关键创新：诚实树 honest tree</text>
+        <text x="895" y="224">· 数据切两半</text>
+        <text x="895" y="252">· 一半用来分裂（找切分点）</text>
+        <text x="895" y="280">· 另一半用来估效应（叶子里算 CATE）</text>
+        <text x="880" y="316" fill="#15803D">→ 分裂和估计不偷看同一份数据</text>
+        <text x="880" y="344" fill="#15803D">→ CATE 估计无偏、可做置信区间</text>
+        <text x="880" y="380" fill="#64748B">→ 每片叶子输出一组人的 CATE</text>
+      </g>
+
+      <line x1="420" y1="250" x2="450" y2="250" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <line x1="830" y1="250" x2="860" y2="250" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <rect x="40" y="470" width="1200" height="100" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="505" font-size="14" font-weight="700" fill="#1D4ED8">本质</text>
+      <text x="60" y="538" font-size="13" fill="#1E3A8A">ATE 是"所有人的平均"，CATE 是"每个人的增量"。因果森林用诚实树把人群按特征切成小片，每片估一个 CATE；Uplift 就是把 CATE 翻译成"谁该被发券"的业务决策。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>ATE 回答"有没有效果"，CATE 回答"效果在谁身上"。因果森林是估 CATE 的主力工具，核心是诚实树——分裂和估计用不同数据。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：诚实树如何分裂与估计</span>
+      <span class="fig-q">核心问题：<b>为什么普通随机森林估 CATE 会偏、诚实树怎么修</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 普通树问题 -->
+      <rect x="40" y="50" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#B91C1C">普通树的问题：分裂和估效用同一份数据</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="118">· 用同一份数据找切分点（分裂最能区分 T 的影响）</text>
+        <text x="60" y="148">· 又用同一份数据在叶子里算处理组−对照组均值差</text>
+        <text x="60" y="184" fill="#B91C1C" font-weight="700">→ 分裂时已经"偷看"了结果，叶子里的差值被放大</text>
+        <text x="60" y="214" fill="#B91C1C" font-weight="700">→ CATE 估计有偏、过拟合、置信区间不可信</text>
+        <text x="60" y="254" fill="#64748B">类比：用考试题来出题又用同一份来评分，分数必然虚高</text>
+      </g>
+
+      <!-- 诚实树 -->
+      <rect x="660" y="50" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#15803D">诚实树 honest tree：数据切两半</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="680" y="118" font-weight="700">子样本 A（分裂集）：</text>
+        <text x="695" y="146">用来找切分点——按什么特征切、切在哪</text>
+        <text x="680" y="182" font-weight="700">子样本 B（估计集）：</text>
+        <text x="695" y="210">进入 A 切好的叶子，在叶子里算</text>
+        <text x="695" y="238" font-family="Cambria,serif">CATE = E_B[Y|T=1, leaf] − E_B[Y|T=0, leaf]</text>
+        <text x="680" y="274" fill="#15803D" font-weight="700">→ 分裂用 A、估计用 B，互不偷看</text>
+        <text x="680" y="302" fill="#15803D" font-weight="700">→ CATE 渐近无偏、可做置信区间</text>
+      </g>
+
+      <!-- 因果森林 -->
+      <rect x="40" y="360" width="1200" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="392" font-size="14" font-weight="700" fill="#1D4ED8">因果森林 = 大量诚实树 + 特征正交化 + 权重聚合</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="428">① Bootstrap 抽很多样本，每棵树数据再切 A/B</text>
+        <text x="60" y="458">② 分裂准则专门选"最能区分处理效应"的特征（不是最能预测 Y 的）</text>
+        <text x="60" y="488">③ 对新用户 x：看它落在每棵树的哪个叶子，把所有树的 CATE 加权平均</text>
+        <text x="60" y="518">④ 输出：每个用户 x 的 CATE 点估计 + 置信区间（哪些人效应显著、哪些不显著）</text>
+        <text x="60" y="556" fill="#15803D" font-weight="700">→ 业务价值：不只给"效应值"，还给"这个值靠不靠谱"（置信区间）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>诚实树的核心是"考试和评分用两套卷子"。因果森林把大量诚实树聚合，输出每个人的 CATE 和置信区间。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：Uplift 四类人群矩阵</span>
+      <span class="fig-q">核心问题：<b>CATE 高就一定发券吗——四类人怎么分</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">按"不发券时买不买"和"发券后买不买"切四格——只有左上角"可说服者"才是券的目标人群。</text>
+
+      <!-- 2x2 矩阵 -->
+      <!-- 左上：Persuadables -->
+      <rect x="120" y="70" width="480" height="240" rx="10" fill="#F0FDF4" stroke="#15803D" stroke-width="3"/>
+      <text x="140" y="102" font-size="15" font-weight="700" fill="#15803D">可说服者 Persuadables</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="140" y="138">不发券：不买（进店率低）</text>
+        <text x="140" y="166">发券后：买了（进店率高）</text>
+        <text x="140" y="200" fill="#15803D" font-weight="700">CATE &gt; 0（正效应）</text>
+        <text x="140" y="238" font-weight="700">→ 这是券的目标人群！</text>
+        <text x="140" y="266">发券 ROI 最高，预算优先投放</text>
+      </g>
+
+      <!-- 右上：Sure Things -->
+      <rect x="660" y="70" width="480" height="240" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="680" y="102" font-size="15" font-weight="700" fill="#1D4ED8">自然买者 Sure Things</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="680" y="138">不发券：本来就买</text>
+        <text x="680" y="166">发券后：还是买</text>
+        <text x="680" y="200" fill="#64748B">CATE ≈ 0（券没增量）</text>
+        <text x="680" y="238" font-weight="700" fill="#B45309">→ 别发券，纯浪费补贴</text>
+        <text x="680" y="266">老客、高频用户常落这里</text>
+      </g>
+
+      <!-- 左下：Lost Causes -->
+      <rect x="120" y="340" width="480" height="240" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="140" y="372" font-size="15" font-weight="700" fill="#B91C1C">无效者 Lost Causes</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="140" y="408">不发券：不买</text>
+        <text x="140" y="436">发券后：还是不买</text>
+        <text x="140" y="470" fill="#64748B">CATE ≈ 0（券撬不动）</text>
+        <text x="140" y="508" font-weight="700" fill="#B45309">→ 别发券，无效触达</text>
+        <text x="140" y="536">需求不在、距离太远、品类不匹配</text>
+      </g>
+
+      <!-- 右下：Sleeping Dogs -->
+      <rect x="660" y="340" width="480" height="240" rx="10" fill="#FEF2F2" stroke="#B91C1C" stroke-width="3"/>
+      <text x="680" y="372" font-size="15" font-weight="700" fill="#B91C1C">反作用者 Sleeping Dogs</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="680" y="408">不发券：本来会买</text>
+        <text x="680" y="436">发券后：反而不买了</text>
+        <text x="680" y="470" fill="#B91C1C" font-weight="700">CATE &lt; 0（负效应！）</text>
+        <text x="680" y="508" font-weight="700">→ 绝对不能发券</text>
+        <text x="680" y="536">券让用户觉得"原价虚高"、或触发比价/反感</text>
+      </g>
+
+      <!-- 轴标签 -->
+      <text x="360" y="620" text-anchor="middle" font-size="13" font-weight="700" fill="#64748B">不发券时：买 → 不买</text>
+      <text x="60" y="190" font-size="13" font-weight="700" fill="#64748B" transform="rotate(-90,60,190)">发券后：买</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Uplift 不是预测"谁会买"（那是普通预测模型），而是预测"券能让谁从不变买"。普通转化模型会把 Sure Things 当高分用户，Uplift 把他们剔除。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：方法谱系与业务落地</span>
+      <span class="fig-q">核心问题：<b>CATE 怎么估、因果森林在方法谱系里什么位置</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 方法谱系 -->
+      <rect x="40" y="50" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#0F766E">CATE 估计方法谱系</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="118" font-weight="700">S-learner：</text>
+        <text x="200" y="118">一个模型，把 T 当特征一起输入；简单但 T 的效应容易被其他特征淹没</text>
+        <text x="60" y="154" font-weight="700">T-learner：</text>
+        <text x="200" y="154">处理组、对照组各训一个模型；CATE = μ₁(x)−μ₀(x)；两组样本不平衡时偏</text>
+        <text x="60" y="190" font-weight="700">X-learner：</text>
+        <text x="200" y="190">T-learner 基础上交叉拟合+倾向得分加权；处理组/对照组样本量悬殊时更稳</text>
+        <text x="60" y="226" font-weight="700" fill="#15803D">因果森林 Causal Forest：</text>
+        <text x="400" y="226" fill="#15803D">诚实树+随机森林，直接输出 CATE 点估计和置信区间；可处理高维异质效应</text>
+        <text x="60" y="262" fill="#64748B">→ 现代实践：因果森林 / Causal ML（如 EconML、DoWhy）是估 CATE 的主力；S/T/X-learner 是理解基线</text>
+        <text x="60" y="298" fill="#64748B">→ 数据要求：仍需可观测性假设（混杂可测）；最好有 RCT 或随机实验数据校准</text>
+      </g>
+
+      <!-- 业务落地 -->
+      <rect x="40" y="380" width="580" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="412" font-size="14" font-weight="700" fill="#1D4ED8">业务落地（零售/营销）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="448">① 用历史发券实验数据估每个用户 CATE</text>
+        <text x="60" y="478">② 按 CATE 排序，只给 Top 分位的 Persuadables 发券</text>
+        <text x="60" y="508">③ 避开 Sleeping Dogs（负效应人群）</text>
+        <text x="60" y="538">④ 预算固定时：Uplift 排名选人群 → 增量 GMV 最大</text>
+        <text x="60" y="568">⑤ 用 CATE 置信区间筛"效应显著"的人，避免噪声决策</text>
+        <text x="60" y="604" fill="#15803D" font-weight="700">→ 从"全员发券"到"精准发券"，券 ROI 数倍提升</text>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="660" y="380" width="580" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="680" y="412" font-size="14" font-weight="700" fill="#B91C1C">局限与红线</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="680" y="448">· 仍依赖可观测性——未测混杂补不回</text>
+        <text x="680" y="478">· CATE 尾部估计噪声大，极端人群不可信</text>
+        <text x="680" y="508">· 没有随机实验数据校准时，CATE 绝对值偏、相对排序可用</text>
+        <text x="680" y="538">· 反作用人群识别需要足够多样本，否则漏判</text>
+        <text x="680" y="568">· 普通转化模型 ≠ Uplift：预测谁会买 ≠ 券能撬动谁</text>
+        <text x="680" y="604" fill="#15803D" font-weight="700">→ 最佳实践：小流量 RCT 校准 Uplift 模型，再放大投放</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>因果森林是 CATE 估计的现代主力；Uplift 把 CATE 落成"只发给可说服者"。业务上要区分"预测谁会买"和"券能让谁从不变买"，前者用普通模型，后者用 Uplift。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 收官：</b>RCT/DID/PSM/IV/IPW 估一个平均效应 ATE；因果森林 &amp; Uplift 估每个人的 CATE，回答"预算投给谁"。这是观察性因果推断走向精细化业务决策的关键一跃——从"有没有用"到"对谁有用"。阶段 4（27-30）转入深度学习基础：梯度下降、交叉熵损失、张量、矩阵分解。
+  </div>
+
+</div>
+</body>
+</html>

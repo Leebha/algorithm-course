@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAT 图注意力网络 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>GAT 图注意力网络 · C4 分层技术图解</h1>
+    <p>主题：Graph Attention Networks——Veličković, Cucurull, Casanova, Romero, Lio &amp; Bengio，ICLR 2018。论文型图解，四图递进：整体架构 → 核心模块 → 数值演算 → 数学机制与实现。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：注意力驱动的图聚合与 GCN 对比</span>
+      <span class="fig-q">核心问题：<b>GAT 相比 GCN 改了什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="s1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">核心改动：把 GCN 的固定聚合权重 Â_ij 换成「由节点特征学习出的注意力权重 α_ij」</text>
+
+      <!-- GCN 流程 -->
+      <rect x="40" y="60" width="360" height="210" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="92" font-size="14" font-weight="700" fill="#334155">GCN（第 15 期）</text>
+      <g font-size="12.5" fill="#475569">
+        <text x="58" y="124">h_i' = σ( Σ_j Â_ij W h_j )</text>
+        <text x="58" y="154">Â_ij = 1/√(d̃_i·d̃_j)</text>
+        <text x="58" y="184">权重：预先算死，与特征无关</text>
+        <text x="58" y="214">所有邻居按度均等对待</text>
+        <text x="58" y="244">仅支持无向/对称</text>
+      </g>
+
+      <!-- GAT 流程 -->
+      <rect x="440" y="60" width="360" height="210" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+      <text x="458" y="92" font-size="14" font-weight="700" fill="#1D4ED8">GAT（本期）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="458" y="124">h_i' = σ( Σ_j α_ij W h_j )</text>
+        <text x="458" y="154">α_ij = softmax_j(LeakyReLU(aᵀ[Wh_i‖Wh_j]))</text>
+        <text x="458" y="184">权重：由特征动态学习</text>
+        <text x="458" y="214">邻居按相关性差异化加权</text>
+        <text x="458" y="244">支持有向/任意图</text>
+      </g>
+
+      <!-- 箭头 -->
+      <g stroke="#0F766E" stroke-width="2.5" fill="none">
+        <path d="M400,165 L440,165" marker-end="url(#s1)"/>
+      </g>
+
+      <!-- 任务与头数 -->
+      <rect x="840" y="60" width="400" height="210" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="858" y="92" font-size="14" font-weight="700" fill="#15803D">能力扩展</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="858" y="124">· 多头注意力 K 头：隐层拼接、输出层平均</text>
+        <text x="858" y="154">· 转导式（Cora/Citeseer 固定图）+ 归纳式</text>
+        <text x="858" y="184">  （PPI 蛋白质图：新节点直接参与聚合）</text>
+        <text x="858" y="214">· 权重非负、可解释：α_ij 即邻居重要性</text>
+        <text x="858" y="244">· 复杂度与 GCN 同级 × K 头</text>
+      </g>
+
+      <!-- 数据流 -->
+      <rect x="40" y="300" width="1200" height="350" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="332" font-size="14.5" font-weight="700" fill="#0F766E">端到端数据流</text>
+      <line x1="58" y1="342" x2="1222" y2="342" stroke="#99F6E4"/>
+      <g font-size="13" fill="#134E4A">
+        <text x="70" y="378">图 G(V,E) + 节点特征 h ∈ R^(n×d) → 输入层线性变换 Wh</text>
+        <text x="70" y="414">→ 注意力打分 e_ij（逐边，可并行）→ softmax 归一化 α_ij（逐节点邻居集）</text>
+        <text x="70" y="450">→ 加权聚合 Σ α_ij W h_j → 非线性 σ → 多头合并 → 输出节点表示</text>
+        <text x="70" y="486">→ 下游任务：节点分类 / 链路预测 / 回归（门店进店率）</text>
+        <text x="70" y="522" fill="#64748B">训练：交叉熵/回归损失 + 反向传播，注意力参数 a 与 W 一起端到端学习</text>
+        <text x="70" y="560" fill="#64748B">固定图时 α_ij 与结构耦合；归纳场景中注意力允许任意新节点作为邻居出现</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>GAT 与 GCN 结构同骨架，唯一关键区别在聚合权重：GCN 固定（由度决定），GAT 学习（由特征决定）。多头注意力与归纳式支持是两项核心扩展。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：注意力系数的计算管线与多头结构</span>
+      <span class="fig-q">核心问题：<b>α_ij 是怎么一步步算出来的</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 计算管线 -->
+      <g>
+        <rect x="40" y="50" width="1200" height="190" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="82" font-size="14" font-weight="700" fill="#334155">注意力打分管线（对每条边 (i,j) 并行计算）</text>
+        <g font-size="13" fill="#475569">
+          <text x="70" y="118">① 线性变换：Wh_i, Wh_j（共享 W）</text>
+          <text x="70" y="150">② 拼接：[Wh_i ‖ Wh_j] ∈ R^(2h')</text>
+          <text x="70" y="182">③ 打分：aᵀ [Wh_i ‖ Wh_j]（a 为可学习向量）</text>
+          <text x="70" y="214">④ 激活：LeakyReLU(·)，负斜率 0.2（原文）</text>
+        </g>
+      </g>
+
+      <!-- 公式区 -->
+      <rect x="40" y="260" width="560" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="292" font-size="13.5" font-weight="700" fill="#B45309">核心公式（论文 §3.1）</text>
+      <g font-size="13" fill="#92400E">
+        <text x="58" y="326">打分：e_ij = LeakyReLU( aᵀ [ Wh_i ‖ Wh_j ] )</text>
+        <text x="58" y="358">归一化：α_ij = exp(e_ij) / Σ_{k∈N(i)} exp(e_ik)</text>
+        <text x="58" y="390">聚合：h_i' = σ( Σ_{j∈N(i)} α_ij W h_j )</text>
+        <text x="58" y="422" fill="#64748B">N(i) 为邻居集合（可按需含自身）；α 非负且逐节点归一</text>
+      </g>
+
+      <!-- 多头 -->
+      <rect x="640" y="260" width="600" height="200" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="658" y="292" font-size="13.5" font-weight="700" fill="#15803D">多头注意力（论文 §3.2）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="658" y="326">· K 个独立头各自学习 W^k、a^k</text>
+        <text x="658" y="356">· 中间层：拼接 h_i' = ‖_{k=1..K} σ( Σ_j α^k_ij W^k h_j )</text>
+        <text x="658" y="386">· 输出层：平均 h_i' = σ( (1/K) Σ_{k=1..K} Σ_j α^k_ij W^k h_j )</text>
+        <text x="658" y="416">· 多头 ≈ 集成多种注意视角，稳定训练</text>
+      </g>
+
+      <!-- 图示 -->
+      <rect x="40" y="480" width="1200" height="180" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="512" font-size="13.5" font-weight="700" fill="#0F766E">注意力可视化的语义（门店场景）</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="548">· 中心节点 i：邻居权重 α_ij 不同 → 线宽不同 → 解释「哪个邻居对预测进店率贡献大」</text>
+        <text x="58" y="580">· 同品类标杆店、强客流店自动获得高权重；弱相关邻居权重趋近 0</text>
+        <text x="58" y="612">· 权重随特征与上下文动态变化——同一邻居在不同节点眼里重要性不同（非对称）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>注意力系数 = 共享变换 → 拼接 → 打分向量 → LeakyReLU → softmax。多头在隐层拼接、输出层平均。α 非负可解释，是非对称的：α_ij ≠ α_ji。</div>
+  </div>
+
+  <!-- ============ 图 3 · 数值演算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：路径图 P₃ 上的注意力系数演算</span>
+      <span class="fig-q">核心问题：<b>α_ij 数值怎么算、加权结果如何</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">演示示例：3 节点路径图 1—2—3（延续 GCN 期同图）。简化 W=I、a=[1,1,1,1]、无自环、σ=恒等。演示用示意数据，可笔算验证。</text>
+
+      <!-- 图与特征 -->
+      <g>
+        <rect x="40" y="56" width="360" height="160" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <circle cx="110" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="110" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">1</text>
+        <circle cx="230" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="230" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">2</text>
+        <circle cx="350" cy="140" r="26" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5"/>
+        <text x="350" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">3</text>
+        <line x1="136" y1="140" x2="204" y2="140" stroke="#94A3B8" stroke-width="2.5"/>
+        <line x1="256" y1="140" x2="324" y2="140" stroke="#94A3B8" stroke-width="2.5"/>
+        <text x="60" y="60" font-size="12" fill="#64748B">h₁=[1,0]  h₂=[0,1]  h₃=[1,1]</text>
+      </g>
+
+      <!-- 打分 -->
+      <rect x="420" y="56" width="820" height="160" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+      <text x="438" y="88" font-size="13.5" font-weight="700" fill="#1D4ED8">打分 e_ij（节点 2 的邻居：1、3）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="438" y="122">e₂₁ = LeakyReLU(aᵀ[h₂‖h₁]) = LeakyReLU([1,1,1,1]·[0,1,1,0]ᵀ) = 2</text>
+        <text x="438" y="152">e₂₃ = LeakyReLU(aᵀ[h₂‖h₃]) = LeakyReLU([1,1,1,1]·[0,1,1,1]ᵀ) = 3</text>
+        <text x="438" y="190" font-size="12" fill="#64748B">打分全为正，LeakyReLU 保持原值</text>
+      </g>
+
+      <!-- softmax -->
+      <rect x="40" y="240" width="560" height="210" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="272" font-size="13.5" font-weight="700" fill="#B45309">softmax 归一化（在邻居集上）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="58" y="306">α₂₁ = e²/(e²+e³) ≈ 7.39/27.48 ≈ 0.27</text>
+        <text x="58" y="336">α₂₃ = e³/(e²+e³) ≈ 20.09/27.48 ≈ 0.73</text>
+        <text x="58" y="366">Σ α = 1（节点级归一）</text>
+        <text x="58" y="396" fill="#64748B">权重由特征决定：h₃ 与 h₂ 更"相关" → 权重更高</text>
+      </g>
+
+      <!-- 聚合 -->
+      <rect x="620" y="240" width="620" height="210" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="638" y="272" font-size="13.5" font-weight="700" fill="#15803D">加权聚合</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="638" y="306">h₂' = 0.27·h₁ + 0.73·h₃</text>
+        <text x="638" y="336">= 0.27·[1,0] + 0.73·[1,1] = [1.00, 0.73]</text>
+        <text x="638" y="366" fill="#64748B">对比 GCN 固定权重：Â₂₁=Â₂₃=0.408</text>
+        <text x="638" y="396">h₂'（GCN）= 0.408·[1,0] + 0.408·[1,1] = [0.82, 0.41]</text>
+        <text x="638" y="424" fill="#64748B">GAT 让更相关的邻居主导表示</text>
+      </g>
+
+      <!-- 语义 -->
+      <rect x="40" y="480" width="1200" height="170" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="512" font-size="13.5" font-weight="700" fill="#0F766E">演算要点</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="58" y="546">· 注意力打分只看「两端特征」，softmax 在邻居内竞争：得分越高占比越大</text>
+        <text x="58" y="576">· 多头的效果 ≈ 多个不同的 a 同时投票，隐层拼接保留多视角，输出层平均压缩</text>
+        <text x="58" y="606">· 与 GCN 的本质区别：同一拓扑下，GCN 权重固定（0.408），GAT 权重随特征流动（0.27 vs 0.73）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>以节点 2 为例：打分（2、3）→ softmax（0.27、0.73）→ 加权和 [1.00, 0.73]。同一张图 GCN 给 0.408/0.408 固定权重，GAT 按特征相关性差异化分配。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：公式体系、复杂度与局限</span>
+      <span class="fig-q">核心问题：<b>完整形式怎么定义、工程上注意什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 完整公式 -->
+      <g>
+        <rect x="40" y="50" width="720" height="300" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+        <text x="58" y="82" font-size="14" font-weight="700" fill="#0F766E">完整数学形式（论文 §3）</text>
+        <g font-size="12.5" fill="#134E4A">
+          <text x="58" y="118">· 打分：e_ij = LeakyReLU( aᵀ [ Wh_i ‖ Wh_j ] )，a ∈ R^(2h')</text>
+          <text x="58" y="150">· 归一化：α_ij = exp(e_ij) / Σ_{k∈N(i)} exp(e_ik)</text>
+          <text x="58" y="182">· 单头输出：h_i' = σ( Σ_{j∈N(i)} α_ij W h_j )</text>
+          <text x="58" y="214">· 多头隐层（拼接）：h_i' = ‖_{k=1..K} σ( Σ_j α^k_ij W^k h_j )</text>
+          <text x="58" y="246">· 多头输出（平均）：h_i' = σ( (1/K) Σ_{k=1..K} Σ_j α^k_ij W^k h_j )</text>
+          <text x="58" y="280" fill="#64748B">注意：α^k 用各自的 a^k、W^k 独立计算，不共享</text>
+        </g>
+      </g>
+
+      <!-- 复杂度 -->
+      <g>
+        <rect x="800" y="50" width="440" height="300" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="818" y="82" font-size="14" font-weight="700" fill="#334155">工程与复杂度</text>
+        <g font-size="12.5" fill="#475569">
+          <text x="818" y="116">· 单头逐层：O(|V|·d·h + |E|·h')，与 GCN 同级</text>
+          <text x="818" y="146">· K 头：开销 ×K</text>
+          <text x="818" y="176">· 存储：每条边存一个 α（密集图需稀疏化）</text>
+          <text x="818" y="206">· 训练：Adam、Dropout、Early stopping</text>
+          <text x="818" y="236">· 实验：Cora/Citeseer（转导）、PPI（归纳）</text>
+          <text x="818" y="266">· 归纳式：新节点直接聚合，无需重训</text>
+        </g>
+        <text x="818" y="318" font-size="12" fill="#64748B">原文引用：Veličković et al., ICLR 2018</text>
+      </g>
+
+      <!-- 局限 -->
+      <rect x="40" y="380" width="1200" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="58" y="412" font-size="14" font-weight="700" fill="#B91C1C">局限与后续讨论</text>
+      <line x1="58" y1="422" x2="1222" y2="422" stroke="#FECACA"/>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="70" y="452">· 内存：注意力系数逐边存储，稠密图开销大</text>
+        <text x="70" y="482">· 过平滑：仍属 1 跳聚合，深层同样退化（与 GCN 一致）</text>
+        <text x="70" y="512">· 静态注意力问题：打分 aᵀ[Wh_i‖Wh_j] 对查询是"线性"的——</text>
+        <text x="70" y="542">  GATv2（Brody 等, ICLR 2022）指出其表达能力受限，改为</text>
+        <text x="70" y="572">  aᵀ LeakyReLU(W[h_i‖h_j]) 的动态注意力，显著更优</text>
+        <text x="70" y="608" fill="#64748B">注意力权重 ≠ 因果重要性：高 α 只说明共现相关，不构成因果解释</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>完整公式含多头两套合并策略；复杂度与 GCN 同级 ×K；主要工程风险在边级存储与过平滑；GATv2 修正了静态注意力的表达力缺陷（Brody et al., ICLR 2022）。</div>
+  </div>
+
+  <div class="note">
+    <b>要点：</b>GAT（Veličković et al., ICLR 2018）用可学习注意力 α_ij = softmax(LeakyReLU(aᵀ[Wh_i‖Wh_j])) 替换 GCN 固定权重；多头（隐层拼接、输出平均）稳定训练；支持有向与归纳式；局限：边级存储、过平滑、静态注意力（GATv2 改进）。下一期：邻域传播 Neighborhood Propagation。
+  </div>
+
+</div>
+</body>
+</html>

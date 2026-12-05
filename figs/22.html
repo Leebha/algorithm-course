@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DID 双重差分法 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>DID 双重差分法 · C4 分层技术图解</h1>
+    <p>主题：阶段 3（因果推断）第 2 期。做不了 RCT 时的第一替代设计：用"处理组前后变化 − 对照组前后变化"做两次差分，消除不随时间变的个体差异与共同时间趋势。核心假设：平行趋势。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：DID 的两次差分图示</span>
+      <span class="fig-q">核心问题：<b>时间趋势图上 DID 在算什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 坐标系 -->
+      <line x1="120" y1="80" x2="120" y2="560" stroke="#334155" stroke-width="2"/>
+      <line x1="120" y1="560" x2="1180" y2="560" stroke="#334155" stroke-width="2"/>
+      <text x="60" y="100" font-size="13" fill="#334155" font-weight="700">进店率</text>
+      <text x="600" y="595" font-size="13" fill="#334155" font-weight="700">时间</text>
+      <!-- 干预时点 -->
+      <line x1="650" y1="80" x2="650" y2="560" stroke="#B45309" stroke-width="2" stroke-dasharray="6,4"/>
+      <text x="610" y="100" font-size="13" fill="#B45309" font-weight="700">干预时点</text>
+      <text x="540" y="580" font-size="12" fill="#64748B">干预前</text>
+      <text x="720" y="580" font-size="12" fill="#64748B">干预后</text>
+
+      <!-- 对照组线（虚线延伸：平行趋势反事实） -->
+      <line x1="150" y1="420" x2="650" y2="380" stroke="#0F766E" stroke-width="3"/>
+      <line x1="650" y1="380" x2="1100" y2="340" stroke="#0F766E" stroke-width="2" stroke-dasharray="8,5"/>
+      <text x="900" y="320" font-size="13" fill="#0F766E" font-weight="700">对照组（实线=实际，虚线=反事实延伸）</text>
+
+      <!-- 处理组线 -->
+      <line x1="150" y1="340" x2="650" y2="300" stroke="#B91C1C" stroke-width="3"/>
+      <line x1="650" y1="300" x2="1100" y2="200" stroke="#B91C1C" stroke-width="3"/>
+      <text x="850" y="170" font-size="13" fill="#B91C1C" font-weight="700">处理组（实际：干预后跳升）</text>
+
+      <!-- 四个点标注 -->
+      <circle cx="150" cy="340" r="6" fill="#B91C1C"/>
+      <text x="120" y="325" font-size="12" fill="#B91C1C">Y处理前</text>
+      <circle cx="150" cy="420" r="6" fill="#0F766E"/>
+      <text x="120" y="445" font-size="12" fill="#0F766E">Y对照前</text>
+      <circle cx="1100" cy="200" r="6" fill="#B91C1C"/>
+      <text x="1060" y="185" font-size="12" fill="#B91C1C">Y处理后</text>
+      <circle cx="1100" cy="340" r="6" fill="#0F766E"/>
+      <text x="1060" y="365" font-size="12" fill="#0F766E">Y对照后</text>
+
+      <!-- 反事实点 -->
+      <circle cx="1100" cy="340" r="8" fill="none" stroke="#B45309" stroke-width="2" stroke-dasharray="3,2"/>
+      <text x="900" y="250" font-size="12" fill="#B45309">反事实：处理组若不干预，应沿虚线走到≈对照组水平</text>
+
+      <!-- DID 标注 -->
+      <rect x="180" y="620" width="920" height="70" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="200" y="650" font-size="13.5" font-weight="700" fill="#1D4ED8">DID =（处理组后 − 处理组前）−（对照组后 − 对照组前）</text>
+      <text x="200" y="678" font-size="12.5" fill="#1E3A8A">第一次差分消掉"处理组本就比对照组高"的固定差距；第二次差分消掉"两组一起随时间涨"的共同趋势。剩下的就是纯干预效果。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>图上两条线在干预前必须平行（同斜率）；干预后处理组向上拐的幅度，扣除对照组自然变化，就是 DID。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：两次差分各自消除了什么</span>
+      <span class="fig-q">核心问题：<b>DID 凭什么不用随机分组也能识别因果</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">DID 把混杂分成两类，用两次差分分别消掉——这是它对 RCT 的替代逻辑。</text>
+
+      <!-- 模块1 -->
+      <rect x="40" y="60" width="580" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="92" font-size="14" font-weight="700" fill="#1D4ED8">第一次差分：组内前后差</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="128">处理组：后 − 前 = 效果 + 该组自身的固定水平 + 时间趋势</text>
+        <text x="60" y="160">对照组：后 − 前 = 该组自身的固定水平 + 时间趋势</text>
+        <text x="60" y="200" fill="#15803D" font-weight="700">→ 组内差分消掉了"不随时间变"的个体/组间固定差异</text>
+        <text x="60" y="232" fill="#64748B">例：处理组门店本就在高线商圈，进店率天生高——前后一减，这个固定差距没了</text>
+        <text x="60" y="268" fill="#B91C1C">前提：这些混杂因素在干预前后不变（个体固定效应）</text>
+      </g>
+
+      <!-- 模块2 -->
+      <rect x="660" y="60" width="580" height="260" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="680" y="92" font-size="14" font-weight="700" fill="#0F766E">第二次差分：两组前后差再相减</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="680" y="128">DID = 处理组前后差 − 对照组前后差</text>
+        <text x="680" y="160" fill="#15803D" font-weight="700">→ 消掉了"两组共同经历"的时间趋势</text>
+        <text x="680" y="196" fill="#64748B">例：大促季节、宏观客流回暖、行业整体变化——两组都受影响，一减就抵消</text>
+        <text x="680" y="232" fill="#B91C1C">核心假设（红线）：平行趋势——若没有干预，处理组与对照组的变化趋势应平行</text>
+        <text x="680" y="268" fill="#B91C1C">这一条不成立，DID 结论就崩</text>
+      </g>
+
+      <!-- 对照表 -->
+      <rect x="40" y="350" width="1200" height="260" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="60" y="382" font-size="14" font-weight="700" fill="#334155">DID vs RCT：识别假设的差别</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="60" y="420" font-weight="700">RCT：</text>
+        <text x="140" y="420">随机分组 → 两组一切特征（含时变混杂）期望相同，直接比组间均值</text>
+        <text x="60" y="460" font-weight="700">DID：</text>
+        <text x="140" y="460">不要求两组水平相同，但要求两组"趋势平行"；只控制了不随时间变的混杂</text>
+        <text x="60" y="500" font-weight="700">代价：</text>
+        <text x="140" y="500">若有随时间变的、只作用于处理组的冲击（如处理城市同期开了竞品），DID 无法剔除</text>
+        <text x="60" y="540" fill="#B45309" font-weight="700">选对照组口径：</text>
+        <text x="140" y="540" fill="#92400E">尽量选与处理组"事前趋势平行、同期环境相似"的对照（同省/同档位/同业态城市或门店）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>DID 不是"比两组水平"，是"比两组变化幅度"。水平差异靠组内差分消，共同趋势靠组间差分消。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：DID 估计量与四格表</span>
+      <span class="fig-q">核心问题：<b>四个均值怎么算成因果效应</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 四格表 -->
+      <rect x="40" y="50" width="640" height="380" rx="10" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#1E3A8A">标准 DID 四格表（演示用示意数据：进店率%）</text>
+      <!-- 表头 -->
+      <rect x="80" y="100" width="260" height="40" fill="#EFF6FF"/>
+      <text x="160" y="125" font-weight="700" fill="#1E3A8A">干预前</text>
+      <rect x="340" y="100" width="260" height="40" fill="#EFF6FF"/>
+      <text x="420" y="125" font-weight="700" fill="#1E3A8A">干预后</text>
+      <!-- 行 -->
+      <rect x="80" y="140" width="140" height="70" fill="#FEF2F2"/>
+      <text x="100" y="180" font-weight="700" fill="#B91C1C">处理组</text>
+      <rect x="220" y="140" width="120" height="70" fill="#fff"/>
+      <text x="255" y="180" font-size="16" fill="#B91C1C">25%</text>
+      <rect x="340" y="140" width="260" height="70" fill="#fff"/>
+      <text x="440" y="180" font-size="16" fill="#B91C1C">35%</text>
+      <!-- 对照组 -->
+      <rect x="80" y="210" width="140" height="70" fill="#F0FDF4"/>
+      <text x="100" y="250" font-weight="700" fill="#15803D">对照组</text>
+      <rect x="220" y="210" width="120" height="70" fill="#fff"/>
+      <text x="255" y="250" font-size="16" fill="#15803D">20%</text>
+      <rect x="340" y="210" width="260" height="70" fill="#fff"/>
+      <text x="440" y="250" font-size="16" fill="#15803D">22%</text>
+      <!-- 差分 -->
+      <text x="60" y="320" font-size="13" fill="#92400E">处理组变化 = 35% − 25% = +10pp</text>
+      <text x="60" y="355" font-size="13" fill="#92400E">对照组变化 = 22% − 20% = +2pp</text>
+      <rect x="60" y="380" width="580" height="40" rx="8" fill="#FFFBEB" stroke="#FCD34D"/>
+      <text x="80" y="406" font-size="14" font-weight="700" fill="#B45309">DID = +10pp − (+2pp) = +8pp（净因果效应）</text>
+
+      <!-- 回归表达 -->
+      <rect x="720" y="50" width="520" height="380" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="740" y="82" font-size="14" font-weight="700" fill="#B45309">回归表达（更常用）</text>
+      <text x="740" y="130" font-size="15" font-family="Cambria,serif" fill="#92400E">Y = β₀ + β₁·Treat + β₂·Post + β₃·(Treat×Post) + ε</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="740" y="170">Treat：是否处理组（1/0）</text>
+        <text x="740" y="200">Post：是否干预后（1/0）</text>
+        <text x="740" y="236" font-weight="700" fill="#B45309">β₃ 就是 DID 估计量（交互项系数）</text>
+        <text x="740" y="270">β₁：两组固定水平差</text>
+        <text x="740" y="300">β₂：共同时间趋势</text>
+        <text x="740" y="336" fill="#15803D">→ β₃ 显著为正/负，即干预有因果效应</text>
+        <text x="740" y="372" fill="#64748B">可加固定效应、聚类稳健标准误（按城市/门店聚类）</text>
+      </g>
+
+      <text x="40" y="470" font-size="13" fill="#64748B" font-style="italic">同一批门店做会员升级 vs 未升级城市：处理组进店率净提升约 8 个百分点，扣除自然增长与固定差距后。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>四个均值两减：先各算前后变化，再把两个变化相减。回归里 Treat×Post 的交互项系数就是 DID。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：平行趋势检验与稳健性</span>
+      <span class="fig-q">核心问题：<b>怎么知道平行趋势假设站不站得住</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 检验 -->
+      <rect x="40" y="50" width="580" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="82" font-size="14" font-weight="700" fill="#1D4ED8">必做的检验：平行趋势 + 事件研究法</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="118">· 干预前多期数据：看处理组与对照组的事前趋势是否平行</text>
+        <text x="60" y="148">· 事件研究法：把各期与干预期的相对系数画出来</text>
+        <text x="60" y="178" fill="#15803D" font-weight="700">  干预前各期系数≈0（无差异），干预后才跳出来 → 平行趋势可信</text>
+        <text x="60" y="210" fill="#B91C1C" font-weight="700">  干预前系数已显著≠0 → 趋势本就不同，DID 不可信</text>
+        <text x="60" y="250">· 安慰剂检验：假造一个"干预时点"或"假处理组"，看 DID 是否≈0</text>
+        <text x="60" y="280" fill="#64748B">  假处理也出大效应 → 说明结果来自别的混杂</text>
+      </g>
+
+      <!-- 常见陷阱 -->
+      <rect x="660" y="50" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="680" y="82" font-size="14" font-weight="700" fill="#B91C1C">常见陷阱（DID 失效场景）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="680" y="118">· 事前趋势不平行：处理组本就涨得快，DID 会高估效果</text>
+        <text x="680" y="148">· 时变混杂：处理城市同期发生别的事（开竞品/政策变化）</text>
+        <text x="680" y="178">· 预期效应：干预消息提前泄露，人们干预前就改变行为</text>
+        <text x="680" y="208">· 溢出效应：对照组被处理组辐射（同商圈客流转移）</text>
+        <text x="680" y="238">· 对照组选错：选了趋势根本不同的组</text>
+        <text x="680" y="274" fill="#B91C1C">→ 对策：多期 DID / 事件研究法、合成对照、匹配+DID 联用</text>
+      </g>
+
+      <!-- 零售口径 -->
+      <rect x="40" y="350" width="1200" height="260" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="60" y="382" font-size="14" font-weight="700" fill="#0F766E">零售/空间建模落地口径</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="418" font-weight="700">典型设计：</text>
+        <text x="160" y="418">某城市/某批门店上线新政策（会员升级/补贴/陈列改造），选未上线的同档位城市/门店做对照</text>
+        <text x="60" y="454" font-weight="700">数据要求：</text>
+        <text x="160" y="454">至少干预前 3-6 期 + 干预后若干期面板数据，才能画趋势、做平行趋势检验</text>
+        <text x="60" y="490" font-weight="700">选对照：</text>
+        <text x="160" y="490">同省、同商圈等级、同业态、事前客流趋势相似（可用 PSM 先匹配再 DID）</text>
+        <text x="60" y="526" font-weight="700">报告：</text>
+        <text x="160" y="526">β₃ 点估计 + 聚类标准误 + 平行趋势图 + 安慰剂结果</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>DID 的命门是平行趋势。事前多期数据 + 事件研究法 + 安慰剂检验，是结论可信度的三道关。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段 3 定位：</b>DID 是"政策/干预已经落地、无法回头随机分组"时最常用的因果识别工具。它只要求平行趋势这一个强假设，比 RCT 弱、但比纯观察比较强。与 RCT 的关系：能随机就 RCT，不能随机但有前后面板 + 可比对照就 DID。
+  </div>
+
+</div>
+</body>
+</html>

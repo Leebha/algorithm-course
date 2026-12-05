@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>批归一化 BatchNorm 与 LayerNorm · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>批归一化 BatchNorm 与 LayerNorm · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 34 期。承接反向传播，本期讲"让网络训得动、收敛快"的归一化技术。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：为什么神经网络需要归一化</span>
+      <span class="fig-q">核心问题：<b>不归一化会怎样</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">归一化 = 在每层激活前，把输入拉回均值 0、方差 1 的标准分布，缓解"内部协变量偏移"。</text>
+
+      <!-- 问题 -->
+      <rect x="40" y="70" width="590" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="105" font-size="14" font-weight="700" fill="#B91C1C">问题：内部协变量偏移（Internal Covariate Shift）</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="140">· 训练过程中，前面层的权重一变，后面层的输入分布就跟着变</text>
+        <text x="60" y="170">· 后果：后面层要不停"追"前面层的变化，收敛极慢</text>
+        <text x="60" y="200">· 深层网络尤其严重：前 10 层的微小变化，被放大到第 50 层</text>
+        <text x="60" y="240" fill="#B91C1C" font-weight="700">门店场景：</text>
+        <text x="60" y="270">· 客流特征量级是 0~10000，写字楼占比是 0~1，竞品密度是 0~50</text>
+        <text x="60" y="295">· 量级差 4 个数量级 → 客流那一项梯度极大，直接吞掉其他特征</text>
+        <text x="60" y="320">· 学习率只能开很小，训练慢且容易震荡</text>
+      </g>
+
+      <!-- 解决 -->
+      <rect x="650" y="70" width="590" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="670" y="105" font-size="14" font-weight="700" fill="#15803D">解决：在每层激活前插入归一化层</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="140">· 把该层输入拉到均值 0、方差 1</text>
+        <text x="670" y="170">· 再加两个可学参数 γ、β：缩放和偏移，保留模型自己学分布的能力</text>
+        <text x="670" y="200">· 效果：学习率可以开大 10 倍，收敛快 5~10 倍，缓解梯度消失</text>
+        <text x="670" y="240" fill="#15803D" font-weight="700">两种主流做法：</text>
+        <text x="670" y="270">· BatchNorm（BN）：在 batch 维度归一化——跨样本统计</text>
+        <text x="670" y="300">· LayerNorm（LN）：在特征维度归一化——跨特征统计</text>
+        <text x="670" y="330" fill="#B45309">CV 时代用 BN；NLP / Transformer 时代用 LN。</text>
+      </g>
+
+      <!-- 位置 -->
+      <rect x="40" y="380" width="1200" height="300" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="415" font-size="14" font-weight="700" fill="#1D4ED8">归一化层在 MLP 里的位置</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="455">标准做法（Pre-Norm，现代主流）：</text>
+        <text x="60" y="485" font-family="Cambria,serif">x → LayerNorm → Linear → 激活 → Linear → 激活 → 输出</text>
+        <text x="60" y="525">旧做法（Post-Norm，2015 BN 原版）：</text>
+        <text x="60" y="555" font-family="Cambria,serif">x → Linear → 激活 → BatchNorm → 下一层</text>
+        <text x="60" y="595" fill="#B45309">为什么 Pre-Norm 更好：深层网络不崩，残差连接更顺畅；GPT/BERT 全部用 Pre-Norm。</text>
+        <text x="60" y="635" fill="#15803D" font-weight="700">→ 归一化不是可选优化，是现代深度网络的标配组件。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>归一化缓解内部协变量偏移；BN 跨样本统计，LN 跨特征统计；现代网络用 Pre-Norm。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：BN 与 LN 的计算流程</span>
+      <span class="fig-q">核心问题：<b>归一化这一层具体做了什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- BN 流程 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">BatchNorm（BN）：跨样本统计</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">输入形状：(batch=256, 特征=64)</text>
+        <text x="60" y="155" font-family="Cambria,serif">① μ = mean(x, axis=0)　形状 (64,)</text>
+        <text x="60" y="185" font-family="Cambria,serif">② σ² = var(x, axis=0)　形状 (64,)</text>
+        <text x="60" y="215" font-family="Cambria,serif">③ x̂ = (x − μ) / √(σ² + ε)</text>
+        <text x="60" y="245" font-family="Cambria,serif">④ y = γ · x̂ + β　（γ, β 可学）</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="290">· axis=0 = 跨 256 个样本求均值方差</text>
+        <text x="60" y="315">· 即：对每个特征列，把这 256 个样本拉成均值 0 方差 1</text>
+        <text x="60" y="350" fill="#B91C1C" font-weight="700">训练 vs 推理：</text>
+        <text x="60" y="380">· 训练时：用当前 batch 的 μ、σ²</text>
+        <text x="60" y="405">· 推理时：batch 可能只有 1 个样本，没法算均值</text>
+        <text x="60" y="430">　→ 用训练时累积的 running mean / running var</text>
+        <text x="60" y="460">· 这就是 BN 的"训练模式"和"推理模式"不一致</text>
+        <text x="60" y="500" fill="#B91C1C" font-weight="700">致命问题：</text>
+        <text x="60" y="530">· batch 太小（&lt; 16）时 μ、σ² 估计不准，效果暴跌</text>
+        <text x="60" y="555">· RNN / 变长序列 / 在线推理场景不适用</text>
+        <text x="60" y="590" fill="#15803D" font-weight="700">→ 所以 Transformer 不用 BN，改用 LN。</text>
+      </g>
+
+      <!-- LN 流程 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">LayerNorm（LN）：跨特征统计</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120">输入形状：(batch=256, 特征=64)</text>
+        <text x="670" y="155" font-family="Cambria,serif">① μ = mean(x, axis=1)　形状 (256,)</text>
+        <text x="670" y="185" font-family="Cambria,serif">② σ² = var(x, axis=1)　形状 (256,)</text>
+        <text x="670" y="215" font-family="Cambria,serif">③ x̂ = (x − μ) / √(σ² + ε)</text>
+        <text x="670" y="245" font-family="Cambria,serif">④ y = γ · x̂ + β　（γ, β 可学）</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="670" y="290">· axis=1 = 跨 64 个特征求均值方差</text>
+        <text x="670" y="315">· 即：对每个样本，把它的 64 维向量拉成均值 0 方差 1</text>
+        <text x="670" y="350" fill="#15803D" font-weight="700">训练 vs 推理：</text>
+        <text x="670" y="380">· 完全一致！不需要 running stats</text>
+        <text x="670" y="405">· 即使 batch=1，也能对单个样本的 64 维向量归一化</text>
+        <text x="670" y="430">· 这就是为什么 LN 适合 RNN / Transformer / 在线推理</text>
+        <text x="670" y="465" fill="#0F766E" font-weight="700">优点：</text>
+        <text x="670" y="495">· 不依赖 batch size，小 batch 也稳</text>
+        <text x="670" y="520">· 训练推理行为一致，部署简单</text>
+        <text x="670" y="545">· 对变长序列友好</text>
+        <text x="670" y="585" fill="#1D4ED8" font-weight="700">→ GPT/BERT/LLaMA 全部用 LayerNorm（或 RMSNorm，LN 的简化版）。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>BN 跨样本（axis=0），LN 跨特征（axis=1）；LN 不依赖 batch，训练推理一致。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：张量维度对比</span>
+      <span class="fig-q">核心问题：<b>同一个 (256, 64) 张量，BN 和 LN 分别在哪个维度做归一化</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">输入 X ∈ ℝ²⁵⁶ˣ⁶⁴（256 个位置×品牌配对，每个 64 维隐藏向量）</text>
+
+      <!-- 网格示意 -->
+      <g transform="translate(80,80)">
+        <!-- 列标题 -->
+        <g font-size="11" fill="#64748B">
+          <text x="40" y="-10">f₁</text><text x="90" y="-10">f₂</text><text x="140" y="-10">f₃</text>
+          <text x="190" y="-10">...</text><text x="240" y="-10">f₆₄</text>
+        </g>
+        <!-- 行标题 -->
+        <g font-size="11" fill="#64748B">
+          <text x="-30" y="25">s₁</text><text x="-30" y="65">s₂</text><text x="-30" y="105">s₃</text>
+          <text x="-30" y="160">...</text><text x="-30" y="205">s₂₅₆</text>
+        </g>
+        <!-- 网格 -->
+        <g fill="#EFF6FF" stroke="#93C5FD" stroke-width="1">
+          <rect x="20" y="10" width="50" height="30"/><rect x="70" y="10" width="50" height="30"/><rect x="120" y="10" width="50" height="30"/><rect x="170" y="10" width="50" height="30"/><rect x="220" y="10" width="50" height="30"/>
+          <rect x="20" y="50" width="50" height="30"/><rect x="70" y="50" width="50" height="30"/><rect x="120" y="50" width="50" height="30"/><rect x="170" y="50" width="50" height="30"/><rect x="220" y="50" width="50" height="30"/>
+          <rect x="20" y="90" width="50" height="30"/><rect x="70" y="90" width="50" height="30"/><rect x="120" y="90" width="50" height="30"/><rect x="170" y="90" width="50" height="30"/><rect x="220" y="90" width="50" height="30"/>
+          <rect x="20" y="180" width="50" height="30"/><rect x="70" y="180" width="50" height="30"/><rect x="120" y="180" width="50" height="30"/><rect x="170" y="180" width="50" height="30"/><rect x="220" y="180" width="50" height="30"/>
+        </g>
+      </g>
+
+      <!-- BN 高亮列 -->
+      <rect x="100" y="90" width="50" height="220" fill="rgba(180,83,9,0.25)" stroke="#B45309" stroke-width="2" transform="translate(80,80)"/>
+      <text x="230" y="100" font-size="13" fill="#B45309" font-weight="700">↑ BN：对每一列（f₁...f₆₄），跨 256 个样本求均值方差</text>
+      <text x="230" y="125" font-size="12" fill="#B45309">→ 一个特征列 = 256 个样本的同一维度（如"客流"）</text>
+
+      <!-- LN 高亮行 -->
+      <rect x="100" y="90" width="190" height="30" fill="rgba(15,118,110,0.25)" stroke="#0F766E" stroke-width="2" transform="translate(80,80)"/>
+      <text x="230" y="180" font-size="13" fill="#0F766E" font-weight="700">↑ LN：对每一行（s₁...s₂₅₆），跨 64 个特征求均值方差</text>
+      <text x="230" y="205" font-size="12" fill="#0F766E">→ 一个样本行 = 某个位置×品牌配对的完整 64 维隐藏向量</text>
+
+      <!-- 门店举例 -->
+      <rect x="60" y="380" width="1160" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="80" y="415" font-size="14" font-weight="700" fill="#15803D">门店 CVR 模型里，BN 和 LN 分别怎么用</text>
+      <g font-size="13" fill="#166534">
+        <text x="80" y="450">· 输入特征层：客流（0~10000）、写字楼占比（0~1）、竞品密度（0~50）——量级差很大</text>
+        <text x="80" y="480">· 隐藏层 64 维：这 64 维是模型自己学出来的"组合特征"，量级也可能不一致</text>
+        <text x="80" y="515" fill="#1D4ED8" font-weight="700">用 BN 的场景：</text>
+        <text x="80" y="540">· 离线训练，batch = 256 以上，CNN 类模型</text>
+        <text x="80" y="565">· 对每个特征列（如"客流"那维），跨 256 个样本归一化</text>
+        <text x="80" y="600" fill="#0F766E" font-weight="700">用 LN 的场景：</text>
+        <text x="80" y="625">· 在线推理，一次只算 1 个位置×品牌配对，batch=1</text>
+        <text x="80" y="650">· 对单个样本的 64 维隐藏向量归一化，不依赖其他样本</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>BN 按列归一化（跨样本），LN 按行归一化（跨特征）；在线推理必须用 LN。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：为什么归一化能加速训练，以及选型</span>
+      <span class="fig-q">核心问题：<b>BN/LN/InstanceNorm/GroupNorm 怎么选</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 为什么有效 -->
+      <rect x="40" y="50" width="1200" height="180" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">为什么归一化能加速训练</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">· 把每层输入拉到均值 0、方差 1 → 激活函数（ReLU/GELU）落在最敏感的线性区，不卡在饱和区</text>
+        <text x="60" y="150">· 损失曲面变得更"圆"，不那么"扁长" → 梯度下降走直线，不用锯齿状震荡</text>
+        <text x="60" y="180">· 缓解梯度消失：激活值不会因为量级过大/过小而导致链式法则连乘爆炸或归零</text>
+        <text x="60" y="210" fill="#B45309" font-weight="700">· γ、β 可学：归一化不是硬编码，模型自己能学"要不要恢复原分布"</text>
+      </g>
+
+      <!-- 选型表 -->
+      <rect x="40" y="260" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="295" font-size="14" font-weight="700" fill="#0F766E">四种归一化选型对比</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="330" font-weight="700">· BatchNorm（BN）：跨样本归一化；CV 图像分类标配；依赖大 batch；训练/推理不一致</text>
+        <text x="60" y="360" font-weight="700">· LayerNorm（LN）：跨特征归一化；NLP / Transformer 标配；batch=1 也能用；训练推理一致</text>
+        <text x="60" y="390" font-weight="700">· InstanceNorm（IN）：单样本单通道归一化；风格迁移 / 生成式图像用</text>
+        <text x="60" y="420" font-weight="700">· GroupNorm（GN）：把特征分组，组内归一化；检测/分割模型用，介于 BN 和 LN 之间</text>
+        <text x="60" y="465" fill="#B45309" font-weight="700">现代 LLM 变体：RMSNorm（LLaMA 用）——LN 的简化版，只缩放不中心化，省一半计算。</text>
+        <text x="60" y="500" fill="#15803D" font-weight="700">选型口诀：图像 CNN → BN/GN；文本 Transformer → LN/RMSNorm；在线推理 → LN。</text>
+      </g>
+
+      <!-- 门店落地 -->
+      <rect x="40" y="570" width="1200" height="110" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="605" font-size="14" font-weight="700" fill="#B45309">门店 CVR 模型落地建议</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="635">· 离线训练 GBDT + MLP 融合模型：MLP 隐藏层用 LN（不挑 batch size，调参省心）</text>
+        <text x="60" y="660">· 在线推理预测单个位置×品牌 CVR：必须用 LN，因为线上 batch=1，BN 会崩</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>归一化让损失曲面变圆、激活落在敏感区；现代 LLM 全用 LN/RMSNorm；在线推理场景必须 LN。</div>
+  </div>
+
+</div>
+</body>
+</html>

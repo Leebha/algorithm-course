@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>循环神经网络 RNN / LSTM · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>循环神经网络 RNN / LSTM · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 38 期。承接 CNN（图像），本期讲序列数据的标配——RNN 及其长记忆版本 LSTM。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：为什么需要 RNN</span>
+      <span class="fig-q">核心问题：<b>MLP 和 CNN 为什么处理不了时间序列</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">RNN = 带"记忆"的网络：每一步读当前输入 + 上一步的隐藏状态 h，按时间步循环处理序列。</text>
+
+      <!-- MLP/CNN的问题 -->
+      <rect x="40" y="60" width="590" height="320" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="95" font-size="14" font-weight="700" fill="#B91C1C">MLP / CNN 处理序列的问题</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="130">· 输入必须固定长度——但序列有长有短</text>
+        <text x="60" y="155">· 每个位置独立处理——不知道先后顺序</text>
+        <text x="60" y="180">· "我昨天来买咖啡"和"我买咖啡昨天来"</text>
+        <text x="60" y="205">　MLP 认为是一样的词袋，意思完全不同</text>
+        <text x="60" y="240" fill="#B45309" font-weight="700">门店时序场景：</text>
+        <text x="60" y="270">· 门店客流是时间序列：周一→周二→周三…</text>
+        <text x="60" y="295">· 今天客流和昨天、上周同一天有关</text>
+        <text x="60" y="320">· MLP 把每天当独立样本，丢失时序依赖</text>
+        <text x="60" y="355" fill="#B91C1C" font-weight="700">→ 需要：能按顺序读、能记住之前看过什么的网络</text>
+      </g>
+
+      <!-- RNN的解决思路 -->
+      <rect x="650" y="60" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="95" font-size="14" font-weight="700" fill="#15803D">RNN 的核心：隐藏状态 h = 记忆</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="130">· 每个时间步 t，读当前输入 x_t + 上一步 h_{t-1}</text>
+        <text x="670" y="155">· 输出新的隐藏状态 h_t = f(W·x_t + U·h_{t-1})</text>
+        <text x="670" y="180">· h_t 就是"到目前为止的记忆"</text>
+        <text x="670" y="210" fill="#0F766E" font-weight="700">展开看：</text>
+        <text x="670" y="240">x_1 → h_1 → h_2 → h_3 → ... → h_T</text>
+        <text x="670" y="265">　↑ 每一步都把"之前的记忆"带进去</text>
+        <text x="670" y="295">· 同一组权重 W/U 在所有时间步共享</text>
+        <text x="670" y="320">　→ 参数量不随序列长度增长</text>
+        <text x="670" y="355" fill="#15803D" font-weight="700">→ 能处理变长序列，且记住时序依赖。</text>
+      </g>
+
+      <!-- 门店时序 -->
+      <rect x="40" y="410" width="1200" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="445" font-size="14" font-weight="700" fill="#1D4ED8">门店客流时间序列示例（RNN 输入输出）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="480">输入 x_t：每天的客流、天气、促销标记、星期几</text>
+        <text x="60" y="510">隐藏状态 h_t：到第 t 天为止的"客流记忆"</text>
+        <text x="60" y="540">输出 y_t：预测第 t+1 天的客流 / 转化率</text>
+        <text x="60" y="575" fill="#B45309" font-weight="700">典型用法：</text>
+        <text x="60" y="605">· 输入过去 30 天数据 → 预测未来 7 天客流</text>
+        <text x="60" y="630">· 这就是 seq2seq（编码→解码）的雏形，第 39 期展开</text>
+        <text x="60" y="665" fill="#15803D" font-weight="700">→ RNN 是序列建模的起点，但它有个致命问题：长序列记不住。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>RNN 用隐藏状态 h 做记忆，按时间步循环；能处理变长序列和时序依赖，但长序列会梯度消失。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：RNN 单步计算与梯度消失</span>
+      <span class="fig-q">核心问题：<b>为什么 RNN 记不住很久以前的事</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- RNN单步 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">RNN 单步计算</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120" font-family="Cambria,serif">h_t = tanh(W·x_t + U·h_{t-1} + b)</text>
+        <text x="60" y="150" font-family="Cambria,serif">y_t = V·h_t + c</text>
+        <text x="60" y="190" fill="#B45309" font-weight="700">三个权重矩阵：</text>
+        <text x="60" y="220">· W：当前输入 x_t 的权重</text>
+        <text x="60" y="245">· U：上一步记忆 h_{t-1} 的权重</text>
+        <text x="60" y="270">· V：从隐藏状态到输出的权重</text>
+        <text x="60" y="305">· tanh：把值压到 [-1, 1]</text>
+        <text x="60" y="345" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="375">· h_t = 新输入 + 旧记忆，揉成一个新记忆</text>
+        <text x="60" y="400">· 就像人读一句话：每读一个词，更新一下"到目前为止的理解"</text>
+        <text x="60" y="435" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="465">· h_1 = 周一客流记忆</text>
+        <text x="60" y="490">· h_2 = h_1 + 周二数据 → 周二记忆</text>
+        <text x="60" y="515">· h_3 = h_2 + 周三数据 → 周三记忆</text>
+        <text x="60" y="555" fill="#B91C1C" font-weight="700">问题：</text>
+        <text x="60" y="585">· 每一步都把旧记忆"揉"进新记忆</text>
+        <text x="60" y="610">· 过了 30 步，第 1 步的信息被稀释到几乎为 0</text>
+        <text x="60" y="640" fill="#B91C1C" font-weight="700">→ 这就是梯度消失 / 长依赖问题。</text>
+      </g>
+
+      <!-- 梯度消失 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#B91C1C">梯度消失：为什么长序列记不住</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="670" y="120">· 反向传播时，梯度要从最后一步传回到第一步</text>
+        <text x="670" y="145">· 每传一步，梯度都乘以 U 的转置</text>
+        <text x="670" y="170">· tanh 的导数最大是 1，通常小于 1</text>
+        <text x="670" y="195">· 连乘 30 次：0.9^30 ≈ 0.04，梯度几乎为 0</text>
+        <text x="670" y="235" fill="#B45309" font-weight="700">后果：</text>
+        <text x="670" y="265">· 前几步的权重几乎学不到东西</text>
+        <text x="670" y="290">· 模型只记得最近几天，记不住一个月前的规律</text>
+        <text x="670" y="315">· 门店客流有周周期、月周期，RNN 只能记几天</text>
+        <text x="670" y="355" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="670" y="385">· 模型能记住"昨天客流高，今天可能也高"</text>
+        <text x="670" y="410">· 但记不住"上个月同周一是促销日，客流异常高"</text>
+        <text x="670" y="435">· 周周期效应完全学不到</text>
+        <text x="670" y="475" fill="#B91C1C" font-weight="700">解决方案：LSTM（长短期记忆网络）</text>
+        <text x="670" y="505">· 给 RNN 加一条"高速公路"——细胞状态 c</text>
+        <text x="670" y="530">· 信息可以沿着 c 直接传几十步不衰减</text>
+        <text x="670" y="555">· 用三个门控制：什么该记、什么该忘、什么该输出</text>
+        <text x="670" y="600" fill="#15803D" font-weight="700">→ LSTM 不是新东西，是给 RNN 加了"长记忆通道"。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>RNN 每步把旧记忆揉进新记忆，长序列梯度消失；LSTM 加细胞状态 c 做长记忆通道。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：LSTM 的三个门</span>
+      <span class="fig-q">核心问题：<b>三个门分别控制什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 细胞状态 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#0F766E">细胞状态 c_t = 长记忆通道</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="120">· c_t 是一条"传送带"，信息可以直接穿过去</text>
+        <text x="60" y="145">· 不像 h_t 每步都被重写，c_t 只做线性微调</text>
+        <text x="60" y="170">· 梯度可以沿着 c 直接传回几十步，不消失</text>
+        <text x="60" y="205" fill="#B45309" font-weight="700">更新公式：</text>
+        <text x="60" y="235" font-family="Cambria,serif">c_t = f_t · c_{t-1} + i_t · g_t</text>
+        <text x="60" y="265">· f_t：遗忘门——决定旧记忆 c_{t-1} 保留多少</text>
+        <text x="60" y="290">· i_t：输入门——决定新信息 g_t 写入多少</text>
+        <text x="60" y="315">· g_t：候选新记忆——这一步新学到的东西</text>
+        <text x="60" y="355" fill="#B45309" font-weight="700">直觉：</text>
+        <text x="60" y="385">· c_t = 保留多少旧记忆 + 写入多少新记忆</text>
+        <text x="60" y="410">· 像一个记事本：擦掉不需要的旧内容，写上新内容</text>
+        <text x="60" y="445" fill="#B45309" font-weight="700">输出门：</text>
+        <text x="60" y="475" font-family="Cambria,serif">h_t = o_t · tanh(c_t)</text>
+        <text x="60" y="505">· o_t：输出门——决定这一步"对外展示"多少记忆</text>
+        <text x="60" y="530">· h_t 是短记忆（对外接口），c_t 是长记忆（内部存储）</text>
+        <text x="60" y="575" fill="#15803D" font-weight="700">→ LSTM = 长记忆 c_t + 短记忆 h_t + 三个门控制读写。</text>
+      </g>
+
+      <!-- 三个门直觉 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#B45309">三个门的门店直觉</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="670" y="120" font-weight="700">① 遗忘门 f_t（sigmoid，0~1）</text>
+        <text x="670" y="145">· 0 = 完全忘掉旧记忆，1 = 完全保留</text>
+        <text x="670" y="170">· 门店场景：如果连续几天客流正常</text>
+        <text x="670" y="195">　→ 忘掉"上周促销日客流异常"这个短期偏差</text>
+        <text x="670" y="235" font-weight="700">② 输入门 i_t（sigmoid）</text>
+        <text x="670" y="260">· 决定新信息值不值得写进长记忆</text>
+        <text x="670" y="285">· 门店场景：如果今天突然下雨客流暴跌</text>
+        <text x="670" y="310">　→ 这是噪声，i_t 小，不写进长记忆</text>
+        <text x="670" y="335">　如果今天开始了一个新的月度大促</text>
+        <text x="670" y="360">　→ i_t 大，写进长记忆，后面几周都记得</text>
+        <text x="670" y="400" font-weight="700">③ 输出门 o_t（sigmoid）</text>
+        <text x="670" y="425">· 决定这一步输出 h_t 用多少记忆</text>
+        <text x="670" y="450">· 门店场景：预测明天客流时</text>
+        <text x="670" y="475">　→ 周周期记忆重要（o_t 放出来）</text>
+        <text x="670" y="500">　→ 昨天的偶发事件不重要（o_t 压下去）</text>
+        <text x="670" y="545" fill="#15803D" font-weight="700">→ 三个门让 LSTM 学会：什么该记、什么该忘、什么该说。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>LSTM 用细胞状态 c_t 做长记忆通道；遗忘门擦旧、输入门写新、输出门决定展示多少。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：RNN vs LSTM 与门店时序选型</span>
+      <span class="fig-q">核心问题：<b>门店客流预测该用 RNN 还是 LSTM</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 对比 -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">RNN vs LSTM 对比</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125">· 简单 RNN：只有 h_t，每步重写，长序列梯度消失</text>
+        <text x="60" y="155">· LSTM：h_t（短记忆）+ c_t（长记忆）+ 三个门</text>
+        <text x="60" y="185">· GRU：LSTM 的简化版，两个门，参数少 1/3</text>
+        <text x="60" y="220" fill="#B45309" font-weight="700">选型：</text>
+        <text x="60" y="250">· 短序列（<10 步）：简单 RNN 够用</text>
+        <text x="60" y="275">· 中长序列：LSTM / GRU（工业界默认）</text>
+        <text x="60" y="300">· 超长序列（>100 步）：Transformer（第 41 期）</text>
+        <text x="60" y="335" fill="#B91C1C" font-weight="700">注意：现代 NLP 已经不用 RNN/LSTM 了，全用 Transformer。</text>
+      </g>
+
+      <!-- 门店选型 -->
+      <rect x="650" y="50" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">门店时序建模选型</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="125">· 日客流预测（过去 30 天 → 未来 7 天）：LSTM 合适</text>
+        <text x="670" y="155">· 有周周期 / 月周期效应：LSTM 能记住</text>
+        <text x="670" y="185">· 但工业界更常用：Temporal Fusion Transformer / N-BEATS</text>
+        <text x="670" y="215">· 简单基线：ARIMA / Prophet 往往比 LSTM 稳</text>
+        <text x="670" y="250" fill="#B91C1C" font-weight="700">避坑：</text>
+        <text x="670" y="280">· 不要一上来就 LSTM，先跑 Prophet 基线</text>
+        <text x="670" y="305">· 小数据集 LSTM 容易过拟合</text>
+        <text x="670" y="330">· 特征工程（周几、节假日、促销）比模型结构更重要</text>
+      </g>
+
+      <!-- 落地 -->
+      <rect x="40" y="400" width="1200" height="300" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#0F766E">在可计算开店模型中的位置</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="470">· 主模型还是 GNN + MLP（位置-品牌匹配）</text>
+        <text x="60" y="500">· RNN/LSTM 用在"时序特征提取"：每个位置/品牌的历史客流、CVR 趋势</text>
+        <text x="60" y="530">· 把 LSTM 输出的时序向量和静态特征（位置 Embedding、品牌 Embedding）拼接 → CVR 头</text>
+        <text x="60" y="565" fill="#B45309" font-weight="700">典型用法：</text>
+        <text x="60" y="595">　过去 90 天门店客流序列 → LSTM → 32 维时序向量</text>
+        <text x="60" y="620">　位置 Embedding + 品牌 Embedding + 时序向量 → Concat → MLP → CVR 预测</text>
+        <text x="60" y="655" fill="#15803D" font-weight="700">→ RNN/LSTM 是序列建模的入门，理解它有助于理解后续 Attention 和 Transformer。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>短序列用简单 RNN，中长序列用 LSTM/GRU，超长序列用 Transformer；门店时序先跑 Prophet 基线再上 LSTM。</div>
+  </div>
+
+</div>
+</body>
+</html>

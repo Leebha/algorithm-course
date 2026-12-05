@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>矩阵分解 MF · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--amber-fill);border-left:4px solid var(--amber);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#78350F;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>矩阵分解 MF · C4 分层技术图解</h1>
+    <p>主题：阶段 4 收官篇。前面讲了张量是容器、梯度下降是发动机、交叉熵是目标；矩阵分解是推荐系统/Embedding 最经典的"压缩+补全"范式，也是你前面聊的位置-品牌匹配模型的数学祖先。本阶段配套门店转化率场景。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：稀疏矩阵拆成两个低维矩阵</span>
+      <span class="fig-q">核心问题：<b>MF 到底在做什么变换</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">MF = 把一个巨大、稀疏的位置×品牌转化率矩阵 R，拆成两个小而密的低维矩阵，再乘回去近似 R。</text>
+
+      <!-- R 稀疏矩阵 -->
+      <rect x="40" y="80" width="380" height="380" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="115" font-size="14" font-weight="700" fill="#B91C1C">原始矩阵 R（稀疏、巨大）</text>
+      <g font-size="12" fill="#991B1B">
+        <text x="60" y="145">行：100 万个位置（AOI）</text>
+        <text x="60" y="170">列：5 万个品牌</text>
+        <text x="60" y="195">格子：真实观测到的转化率</text>
+        <text x="60" y="220">→ 绝大多数格子是空的！</text>
+      </g>
+      <!-- 矩阵示意 -->
+      <g transform="translate(80,250)">
+        <rect x="0" y="0" width="240" height="160" fill="#fff" stroke="#B91C1C" stroke-width="1.5"/>
+        <line x1="60" y1="0" x2="60" y2="160" stroke="#CBD5E1"/>
+        <line x1="120" y1="0" x2="120" y2="160" stroke="#CBD5E1"/>
+        <line x1="180" y1="0" x2="180" y2="160" stroke="#CBD5E1"/>
+        <line x1="0" y1="40" x2="240" y2="40" stroke="#CBD5E1"/>
+        <line x1="0" y1="80" x2="240" y2="80" stroke="#CBD5E1"/>
+        <line x1="0" y1="120" x2="240" y2="120" stroke="#CBD5E1"/>
+        <text x="20" y="25" font-size="13" fill="#15803D">0.26</text>
+        <text x="80" y="65" font-size="13" fill="#15803D">0.41</text>
+        <text x="140" y="105" font-size="13" fill="#15803D">0.19</text>
+        <text x="200" y="145" font-size="13" fill="#15803D">0.33</text>
+        <text x="200" y="25" font-size="13" fill="#B91C1C">空</text>
+        <text x="20" y="65" font-size="13" fill="#B91C1C">空</text>
+        <text x="140" y="25" font-size="13" fill="#B91C1C">空</text>
+        <text x="80" y="145" font-size="13" fill="#B91C1C">空</text>
+      </g>
+      <text x="60" y="445" font-size="12" fill="#64748B">绿色=观测到的转化；红色空=没开过，需要预测</text>
+
+      <!-- 箭头 -->
+      <line x1="420" y1="270" x2="490" y2="270" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <text x="430" y="255" font-size="12" fill="#0F766E" font-weight="700">分解</text>
+
+      <!-- U 矩阵 -->
+      <rect x="500" y="100" width="200" height="180" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="520" y="135" font-size="14" font-weight="700" fill="#1D4ED8">U（位置隐向量）</text>
+      <g font-size="12" fill="#1E3A8A">
+        <text x="520" y="165">shape: (100万, k)</text>
+        <text x="520" y="190">k = 隐维度（比如 32）</text>
+        <text x="520" y="215">每行 = 一个位置的 32 维向量</text>
+        <text x="520" y="240">编码：这个位置的消费偏好</text>
+      </g>
+
+      <!-- 乘号 -->
+      <text x="710" y="200" font-size="28" font-weight="700" fill="#B45309">×</text>
+
+      <!-- V 矩阵 -->
+      <rect x="740" y="100" width="200" height="180" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="760" y="135" font-size="14" font-weight="700" fill="#15803D">V（品牌隐向量）</text>
+      <g font-size="12" fill="#166534">
+        <text x="760" y="165">shape: (5万, k)</text>
+        <text x="760" y="190">k = 32（和 U 同维度）</text>
+        <text x="760" y="215">每行 = 一个品牌的 32 维向量</text>
+        <text x="760" y="240">编码：这个品牌的偏好属性</text>
+      </g>
+
+      <!-- 箭头到重构 -->
+      <line x1="940" y1="200" x2="1010" y2="200" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- 重构 R_hat -->
+      <rect x="1020" y="100" width="220" height="180" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="1040" y="135" font-size="14" font-weight="700" fill="#B45309">R̂（重构矩阵）</text>
+      <g font-size="12" fill="#92400E">
+        <text x="1040" y="165">R̂ = U · Vᵀ</text>
+        <text x="1040" y="195">每个格子 = u_i · v_j</text>
+        <text x="1040" y="220">= 位置 i 和品牌 j 的匹配分</text>
+        <text x="1040" y="250">→ 原来空的格子也有值了！</text>
+      </g>
+
+      <!-- 本质条 -->
+      <rect x="40" y="510" width="1200" height="170" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="545" font-size="14" font-weight="700" fill="#0F766E">本质</text>
+      <g font-size="13.5" fill="#134E4A">
+        <text x="60" y="580">· 高维稀疏的位置×品牌矩阵，被"压缩"成两个低维稠密矩阵；k=32 时，存储量从 5000 万降到 3200 万，且补全了缺失值。</text>
+        <text x="60" y="615">· u_i · v_j 的点积 = 位置 i 对品牌 j 的转化率预测。两个向量越对齐，预测转化越高。</text>
+        <text x="60" y="650">· 这就是推荐系统"协同过滤"的数学内核，也是后面所有 Embedding / 双塔模型的祖先。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>MF 把稀疏大矩阵拆成 U（位置向量）× V（品牌向量），点积重构出匹配分；空的格子被预测出来。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：观测损失 + 正则化</span>
+      <span class="fig-q">核心问题：<b>怎么训练出 U 和 V</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 损失函数 -->
+      <rect x="40" y="50" width="1200" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">损失函数（只在观测到的格子上算，空格子不算）</text>
+      <text x="60" y="135" font-family="Cambria,serif" font-size="20" fill="#92400E">L = Σ<tspan font-size="14">(i,j)∈Ω</tspan> (r<tspan font-size="14">ij</tspan> − u<tspan font-size="14">i</tspan>·v<tspan font-size="14">j</tspan>)²  +  λ(‖u<tspan font-size="14">i</tspan>‖² + ‖v<tspan font-size="14">j</tspan>‖²)</text>
+      <g font-size="13" fill="#64748B">
+        <text x="60" y="180">· Ω = 所有观测到的（位置,品牌）配对；空格子不参与损失，因为它们没有真值</text>
+        <text x="60" y="210">· 第一项：重构误差——预测转化率和真实观测转化率的差平方</text>
+        <text x="60" y="240">· 第二项：L2 正则——防止 u/v 向量过大过拟合，就是你第3期学过的 Ridge</text>
+      </g>
+
+      <!-- 四个模块 -->
+      <rect x="40" y="290" width="280" height="380" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="325" font-size="14" font-weight="700" fill="#1D4ED8">① 位置向量 u_i</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="360">· 每个位置一个 32 维向量</text>
+        <text x="60" y="390">· 初始随机</text>
+        <text x="60" y="420">· 训练中被梯度更新</text>
+        <text x="60" y="460" fill="#64748B">门店示例：</text>
+        <text x="60" y="485">写字楼商圈位置的 u_i</text>
+        <text x="60" y="510">会被推向"白领餐饮"方向；</text>
+        <text x="60" y="535">社区位置的 u_i 推向</text>
+        <text x="60" y="560">"刚需便利店"方向</text>
+        <text x="60" y="600" fill="#1D4ED8" font-weight="700">→ 学出位置偏好画像</text>
+      </g>
+
+      <rect x="340" y="290" width="280" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="360" y="325" font-size="14" font-weight="700" fill="#15803D">② 品牌向量 v_j</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="360" y="360">· 每个品牌一个 32 维向量</text>
+        <text x="360" y="390">· 初始随机</text>
+        <text x="360" y="420">· 和 u_i 一起被更新</text>
+        <text x="360" y="460" fill="#64748B">门店示例：</text>
+        <text x="360" y="485">精品咖啡的 v_j 会被推向</text>
+        <text x="360" y="510">"白领、高客单"方向；</text>
+        <text x="360" y="535">快餐便利店的 v_j 推向</text>
+        <text x="360" y="560">"刚需、快取"方向</text>
+        <text x="360" y="600" fill="#15803D" font-weight="700">→ 学出品牌属性画像</text>
+      </g>
+
+      <rect x="640" y="290" width="280" height="380" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="2"/>
+      <text x="660" y="325" font-size="14" font-weight="700" fill="#0F766E">③ 点积 u_i · v_j</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="660" y="360">· 两个 32 维向量逐位相乘求和</text>
+        <text x="660" y="390">· 输出一个标量 = 预测转化</text>
+        <text x="660" y="420">· 方向越对齐，点积越大</text>
+        <text x="660" y="460" fill="#64748B">直觉：</text>
+        <text x="660" y="485">写字楼位置的 u_i 和</text>
+        <text x="660" y="510">精品咖啡的 v_j 方向接近</text>
+        <text x="660" y="535">→ 点积大 → 预测转化高</text>
+        <text x="660" y="560">反之亦然</text>
+        <text x="660" y="600" fill="#0F766E" font-weight="700">→ 匹配度打分</text>
+      </g>
+
+      <rect x="940" y="290" width="300" height="380" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="960" y="325" font-size="14" font-weight="700" fill="#B91C1C">④ 正则 λ</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="960" y="360">· 控制向量长度，不让权重爆炸</text>
+        <text x="960" y="390">· λ 越大，向量越短、越平滑</text>
+        <text x="960" y="420">· 防止过拟合极少数样本</text>
+        <text x="960" y="460" fill="#64748B">门店场景：</text>
+        <text x="960" y="485">如果不加正则，模型会把</text>
+        <text x="960" y="510">某一个特殊位置的 u_i</text>
+        <text x="960" y="535">学得极端，强行拟合噪声</text>
+        <text x="960" y="560">→ 泛化到新位置就崩</text>
+        <text x="960" y="600" fill="#B91C1C" font-weight="700">→ 同第3期 Ridge 思路</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>损失只算观测格；u（位置画像）、v（品牌画像）、点积（匹配分）、正则（防过拟合）四件套。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：SGD 交替更新</span>
+      <span class="fig-q">核心问题：<b>u 和 v 具体怎么一步步学出来</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 训练流程 -->
+      <rect x="40" y="50" width="1200" height="120" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">训练循环（随机梯度下降 SGD，每次只看一条观测样本）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">① 随机抽一个观测到的（位置 i, 品牌 j, 真实转化 r<tspan font-size="11">ij</tspan>）</text>
+        <text x="60" y="150">② 算预测 ŷ = u<tspan font-size="11">i</tspan>·v<tspan font-size="11">j</tspan>，误差 e = r<tspan font-size="11">ij</tspan> − ŷ</text>
+      </g>
+
+      <!-- 更新公式 -->
+      <rect x="40" y="200" width="590" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="235" font-size="14" font-weight="700" fill="#15803D">更新位置向量 u_i</text>
+      <text x="60" y="280" font-family="Cambria,serif" font-size="18" fill="#166534">u<tspan font-size="13">i</tspan> ← u<tspan font-size="13">i</tspan> + η · (e · v<tspan font-size="13">j</tspan> − λ · u<tspan font-size="13">i</tspan>)</text>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="320">· 误差 e 告诉模型：预测偏高还是偏低</text>
+        <text x="60" y="350">· 沿 v_j 方向调整 u_i，让下次点积更接近真值</text>
+        <text x="60" y="380">· λ 项把 u_i 往回缩一点（正则）</text>
+        <text x="60" y="420" fill="#15803D" font-weight="700">本质：让位置 i 的向量向"适配品牌 j"方向挪动</text>
+      </g>
+
+      <rect x="650" y="200" width="590" height="280" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="670" y="235" font-size="14" font-weight="700" fill="#B45309">更新品牌向量 v_j</text>
+      <text x="670" y="280" font-family="Cambria,serif" font-size="18" fill="#92400E">v<tspan font-size="13">j</tspan> ← v<tspan font-size="13">j</tspan> + η · (e · u<tspan font-size="13">i</tspan> − λ · v<tspan font-size="13">j</tspan>)</text>
+      <g font-size="12.5" fill="#64748B">
+        <text x="670" y="320">· 对称地，也沿 u_i 方向调整 v_j</text>
+        <text x="670" y="350">· 同一个误差 e，同时推位置和品牌两边</text>
+        <text x="670" y="380">· 反复迭代，两个向量空间逐渐对齐</text>
+        <text x="670" y="420" fill="#B45309" font-weight="700">本质：让品牌 j 的向量向"适配位置 i"方向挪动</text>
+      </g>
+
+      <!-- 门店举例 -->
+      <rect x="40" y="510" width="1200" height="170" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="545" font-size="14" font-weight="700" fill="#0F766E">门店落地例子</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="580">观测到：写字楼商圈位置 i1 × 精品咖啡 j1 = 真实转化 0.45（高）；社区位置 i2 × 精品咖啡 j1 = 真实转化 0.12（低）。</text>
+        <text x="60" y="615">SGD 反复更新后：u_i1（写字楼）和 v_j1（精品咖啡）方向被推到一起；u_i2（社区）和 v_j1 方向被推开。</text>
+        <text x="60" y="650">新位置 i3（另一个写字楼）出现时，u_i3 和 u_i1 方向自然接近 → v_j1·u_i3 点积大 → 预测精品咖啡在 i3 转化也高。这就是泛化。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>每次抽一条样本，误差 e 同时推 u_i 和 v_j；反复迭代，位置和品牌在向量空间里自动对齐，新位置靠邻近位置泛化。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：MF vs SVD，以及它和 Embedding 的血缘</span>
+      <span class="fig-q">核心问题：<b>MF 和奇异分解什么关系，为什么它是 Embedding 的祖先</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- MF vs SVD -->
+      <rect x="40" y="50" width="590" height="320" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">MF vs 传统 SVD（关键区别）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="120">· SVD：要求矩阵稠密，所有格子都有值；</text>
+        <text x="60" y="150">　而真实位置×品牌矩阵 99% 是空的，SVD 直接失效</text>
+        <text x="60" y="190">· MF：只在观测到的格子 Ω 上算损失，空格子不管</text>
+        <text x="60" y="220">　用 SGD 优化，不需要整个矩阵进内存</text>
+        <text x="60" y="260" fill="#64748B">· 数学形式像 SVD（都是拆成 U·Vᵀ），但训练方式完全不同</text>
+        <text x="60" y="290">· Netflix Prize 2006-2009 大赛，MF 夺冠，开启推荐系统时代</text>
+        <text x="60" y="330" fill="#B91C1C" font-weight="700">→ MF 是"为稀疏矩阵而生的 SVD"</text>
+      </g>
+
+      <!-- Embedding 血缘 -->
+      <rect x="650" y="50" width="590" height="320" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">MF 和现代 Embedding 的血缘</text>
+      <g font-size="13" fill="#166534">
+        <text x="670" y="120">· Word2Vec（2013）：词的上下文预测，本质是</text>
+        <text x="670" y="145">　在"词×上下文"稀疏共现矩阵上做 MF</text>
+        <text x="670" y="180">· DeepWalk / Node2Vec（你队列第12-13期）：</text>
+        <text x="670" y="205">　节点共现图上跑 Word2Vec，还是 MF 思想</text>
+        <text x="670" y="240">· 双塔模型、推荐系统召回：左塔用户向量、右塔物品向量，</text>
+        <text x="670" y="265">　点积算匹配，就是 MF 的工程化升级</text>
+        <text x="670" y="300">· 你前面聊的位置-品牌 GNN：U=位置向量、V=品牌向量，</text>
+        <text x="670" y="325">　底层还是 MF 的点积匹配内核，GNN 只是增强了向量来源</text>
+      </g>
+
+      <!-- 适用边界 -->
+      <rect x="40" y="400" width="1200" height="280" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="60" y="435" font-size="14" font-weight="700" fill="#0F766E">适用与局限（门店场景）</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="60" y="475">✅ 适合：位置×品牌稀疏匹配预测；冷启动品牌/位置靠向量邻近泛化；存储小、推理快（一次点积）</text>
+        <text x="60" y="510">❌ 局限：① 只靠内积匹配，无法刻画位置之间、品牌之间的图结构关系（所以才有 GNN）；</text>
+        <text x="60" y="540">　　　② 隐维度 k 需要调；③ 新品牌/新位置没有观测时冷启动差；④ 忽略外生特征（客流、面积），要靠双塔侧加特征</text>
+        <text x="60" y="585" fill="#B45309" font-weight="700">队列收官：从第1期线性回归，到第30期矩阵分解，整条主线就是——怎么从数据里学出"匹配关系"。</text>
+        <text x="60" y="620" fill="#B45309" font-weight="700">机器学习 = 把高维稀疏的业务关系，压缩成可计算的低维向量/函数。30期讲的所有算法，都是这个母题的不同侧面。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>MF 是稀疏矩阵版 SVD，催生了 Word2Vec / Node2Vec / 双塔推荐整条 Embedding 血脉；GNN 只是增强了向量来源，点积匹配内核不变。</div>
+  </div>
+
+  <div class="note">
+    <b>30 期队列收官纪念：</b>本队列从 2026-10-04 线性回归出发，历经机器学习基础、树模型、图算法、因果推断、深度学习四阶段，到 2026-11-02 矩阵分解收官，共 30 篇。感谢一路陪伴。下一期方向等待用户确认。
+  </div>
+
+</div>
+</body>
+</html>

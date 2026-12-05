@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LightGBM 轻量梯度提升 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1; --fill:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  code,pre{font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace;}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>LightGBM 轻量梯度提升 · C4 分层技术图解</h1>
+    <p>依据 Ke et al. (2017) <em>LightGBM: A Highly Efficient Gradient Boosting Decision Tree</em>（NIPS 2017）整理。
+    四层递进：<b>整体架构 → 核心模块 → 内部计算 → 数学机制与实现细节</b>。
+    配色统一：#1D4ED8 结构、#0F766E 数据流、#B45309 数学量、#15803D 输出。</p>
+  </div>
+
+  <!-- ============ 图 1 · Level 1 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 系统上下文：LightGBM 整体架构与全流程数据流</span>
+      <span class="fig-q">核心问题：<b>三大加速技术如何贯穿学习循环，输入输出是什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="l1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+        <marker id="l2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#64748B"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">① 输入</text>
+      <text x="470" y="36" font-size="15" font-weight="700" fill="#1E3A8A">② 学习阶段（直方图 + GOSS + EFB + 叶子生长）</text>
+      <text x="1010" y="36" font-size="15" font-weight="700" fill="#1E3A8A">③ 预测阶段</text>
+
+      <g>
+        <rect x="40" y="60" width="330" height="150" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="58" y="92" font-size="15" font-weight="700" fill="#334155">训练数据</text>
+        <text x="58" y="118" font-size="14" fill="#475569">特征矩阵  X ∈ ℝ^(n×p)</text>
+        <text x="58" y="142" font-size="14" fill="#475569">目标向量  y ∈ ℝⁿ</text>
+        <text x="58" y="166" font-size="13" fill="#64748B">可含类别特征（原生支持）</text>
+        <text x="58" y="192" font-size="13" fill="#64748B">可含缺失值</text>
+
+        <rect x="40" y="228" width="330" height="150" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="58" y="260" font-size="15" font-weight="700" fill="#B45309">超参数</text>
+        <text x="58" y="286" font-size="14" fill="#92400E">η 学习率、num_leaves（叶子数）</text>
+        <text x="58" y="310" font-size="14" fill="#92400E">max_depth（防过拟合约束）</text>
+        <text x="58" y="334" font-size="14" fill="#92400E">bin：直方图分箱数（默认255）</text>
+        <text x="58" y="358" font-size="13" fill="#B45309">例：η=0.1，num_leaves=31，depth=-1</text>
+
+        <rect x="40" y="396" width="330" height="150" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+        <text x="58" y="428" font-size="15" font-weight="700" fill="#B91C1C">损失函数 L(y, ŷ)</text>
+        <text x="58" y="456" font-size="14" fill="#991B1B">MSE / LogLoss / 自定义可微损失</text>
+        <text x="58" y="482" font-size="14" fill="#991B1B">训练依赖一阶导 g 与二阶导 h</text>
+        <text x="58" y="510" font-size="13" fill="#B91C1C">与 XGBoost 同一梯度框架</text>
+      </g>
+
+      <g>
+        <rect x="420" y="60" width="520" height="540" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+        <rect x="440" y="86" width="480" height="66" rx="10" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="460" y="114" font-size="15" font-weight="700" fill="#1E3A8A">初始化：ŷ⁽⁰⁾ = 常数（如均值）</text>
+        <text x="460" y="138" font-size="13" fill="#3B82F6">随后每轮构建一棵「叶子生长」的树</text>
+
+        <rect x="440" y="178" width="480" height="330" rx="10" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+        <text x="458" y="204" font-size="14" font-weight="700" fill="#1D4ED8">迭代循环  t = 1, 2, …, T</text>
+
+        <rect x="460" y="224" width="220" height="92" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="472" y="250" font-size="13.5" font-weight="700" fill="#0F766E">① 直方图建树</text>
+        <text x="472" y="274" font-size="12.5" fill="#134E4A">特征分箱 → 梯度直方图</text>
+        <text x="472" y="296" font-size="12.5" fill="#134E4A">O(k) 找最优分裂（k=分箱数）</text>
+
+        <rect x="700" y="224" width="220" height="92" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="712" y="250" font-size="13.5" font-weight="700" fill="#0F766E">② 叶子生长分裂</text>
+        <text x="712" y="274" font-size="12.5" fill="#134E4A">每次分裂增益最大的叶子</text>
+        <text x="712" y="296" font-size="12.5" fill="#134E4A">Best-first，同叶数下损失更低</text>
+
+        <rect x="460" y="336" width="220" height="92" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="472" y="362" font-size="13.5" font-weight="700" fill="#0F766E">③ 叶子权重</text>
+        <text x="472" y="386" font-size="12.5" fill="#134E4A">w* = −G/(H+λ) 闭式解</text>
+        <text x="472" y="408" font-size="12.5" fill="#134E4A">与 XGBoost 相同</text>
+
+        <rect x="700" y="336" width="220" height="92" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+        <text x="712" y="362" font-size="13.5" font-weight="700" fill="#0F766E">④ 加性更新</text>
+        <text x="712" y="386" font-size="12.5" fill="#134E4A">ŷ⁽ᵗ⁾ = ŷ⁽ᵗ⁻¹⁾ + η·f_t(x)</text>
+        <text x="712" y="408" font-size="12.5" fill="#134E4A">η 收缩</text>
+
+        <text x="460" y="452" font-size="13" fill="#B45309">GOSS：每轮只保留大梯度样本 + 少量小梯度样本</text>
+        <text x="460" y="476" font-size="13" fill="#B45309">EFB：把互斥特征捆绑，减少有效特征维数</text>
+
+        <rect x="440" y="490" width="480" height="64" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+        <text x="458" y="518" font-size="14.5" font-weight="700" fill="#15803D">输出强学习器：ŷ(x) = Σ_{t=0}^{T} η·f_t(x)</text>
+        <text x="458" y="540" font-size="12.5" fill="#166534">T 棵叶子生长树的加权集成</text>
+      </g>
+
+      <g>
+        <rect x="1000" y="60" width="240" height="150" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+        <text x="1018" y="92" font-size="15" font-weight="700" fill="#334155">新样本 x</text>
+        <text x="1018" y="118" font-size="14" fill="#475569">待评估点位特征</text>
+        <text x="1018" y="142" font-size="13" fill="#64748B">类别特征按训练学到的</text>
+        <text x="1018" y="166" font-size="13" fill="#64748B">最优分区映射</text>
+
+        <rect x="1000" y="268" width="240" height="150" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+        <text x="1018" y="300" font-size="15" font-weight="700" fill="#15803D">预测输出 ŷ</text>
+        <text x="1018" y="328" font-size="14" fill="#166534">回归：Ση·f_t 直接为预测值</text>
+        <text x="1018" y="354" font-size="14" fill="#166534">分类：σ(Ση·f_t) 为概率</text>
+        <text x="1018" y="382" font-size="13" fill="#15803D">例：新店客流/达标概率</text>
+
+        <rect x="1000" y="470" width="240" height="130" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+        <text x="1018" y="502" font-size="15" font-weight="700" fill="#B45309">业务应用</text>
+        <text x="1018" y="530" font-size="13.5" fill="#92400E">大样本门店数据预测</text>
+        <text x="1018" y="552" font-size="13.5" fill="#92400E">高维稀疏特征场景</text>
+        <text x="1018" y="574" font-size="13.5" fill="#92400E">CTR / 转化率预估</text>
+      </g>
+
+      <g stroke="#0F766E" stroke-width="2" fill="none">
+        <path d="M370,135 L420,135" marker-end="url(#l1)"/>
+        <path d="M370,300 L420,240" marker-end="url(#l1)"/>
+        <path d="M370,470 L420,360" marker-end="url(#l1)"/>
+        <path d="M940,300 L1000,300" marker-end="url(#l1)"/>
+        <path d="M680,600 L680,660 L1120,660 L1120,418" stroke="#64748B" marker-end="url(#l2)"/>
+      </g>
+      <text x="560" y="652" font-size="13" fill="#64748B">训练产物（T 棵树的集成）注入预测阶段</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>与 XGBoost 同构的加法提升框架，差异集中在「如何更快建树」：直方图、GOSS、EFB 三大加速贯穿每轮，叶子生长改变树的形状。</div>
+  </div>
+
+  <!-- ============ 图 2 · Level 2 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：三大加速技术 + 叶子生长策略</span>
+      <span class="fig-q">核心问题：<b>每项技术解决什么问题、代价是什么</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="36" font-size="15" font-weight="700" fill="#1E3A8A">四大关键模块</text>
+
+      <!-- A 直方图 -->
+      <rect x="40" y="60" width="590" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="92" font-size="15" font-weight="700" fill="#0F766E">A · 直方图算法（Histogram）</text>
+      <text x="58" y="122" font-size="13" fill="#134E4A">连续特征离散为 k 个分箱（默认 255）</text>
+      <text x="58" y="148" font-size="13" fill="#134E4A">每箱聚合梯度统计 (G_bin, H_bin)</text>
+      <text x="58" y="176" font-size="13" fill="#134E4A">分裂搜索代价：O(k) 而非 O(n·log n) 排序</text>
+      <text x="58" y="206" font-size="12.5" fill="#64748B">代价：分箱近似损失精度（可接受）</text>
+      <text x="58" y="230" font-size="12.5" fill="#64748B">收益：速度与内存大幅下降，还支持直方图差加速</text>
+
+      <!-- B GOSS -->
+      <rect x="650" y="60" width="590" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="668" y="92" font-size="15" font-weight="700" fill="#0F766E">B · GOSS（基于梯度的单边采样）</text>
+      <text x="668" y="122" font-size="13" fill="#134E4A">梯度大的样本（欠学习）全保留</text>
+      <text x="668" y="148" font-size="13" fill="#134E4A">梯度小的样本随机抽 b，权重放大</text>
+      <text x="668" y="176" font-size="13" fill="#134E4A">放大系数：(1−a)/b，保持梯度分布近似无偏</text>
+      <text x="668" y="206" font-size="12.5" fill="#64748B">收益：每轮参与分裂的样本数显著减少</text>
+      <text x="668" y="230" font-size="12.5" fill="#64748B">比随机采样更聚焦「还没学好」的样本</text>
+
+      <!-- C EFB -->
+      <rect x="40" y="282" width="590" height="200" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="314" font-size="15" font-weight="700" fill="#0F766E">C · EFB（互斥特征捆绑）</text>
+      <text x="58" y="344" font-size="13" fill="#134E4A">互斥特征：几乎不同时非零（如 OneHot 各列）</text>
+      <text x="58" y="370" font-size="13" fill="#134E4A">捆绑成一个特征，加偏移量区分原列</text>
+      <text x="58" y="398" font-size="13" fill="#134E4A">冲突率 ≤ 阈值（如 0.01）即可捆绑</text>
+      <text x="58" y="428" font-size="12.5" fill="#64748B">收益：减少特征维度，直方图数量下降</text>
+      <text x="58" y="452" font-size="12.5" fill="#64748B">代价：极小概率的冲突损失（可忽略）</text>
+
+      <!-- D 叶子生长 -->
+      <rect x="650" y="282" width="590" height="200" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="668" y="314" font-size="15" font-weight="700" fill="#B45309">D · 叶子生长策略（Leaf-wise）</text>
+      <text x="668" y="344" font-size="13" fill="#92400E">每次选择「增益最大」的叶子分裂（Best-first）</text>
+      <text x="668" y="370" font-size="13" fill="#92400E">同叶子数下，比 level-wise 损失更低</text>
+      <text x="668" y="398" font-size="13" fill="#92400E">但可能长出不对称深树 → 小数据易过拟合</text>
+      <text x="668" y="428" font-size="12.5" fill="#92400E">对策：max_depth / min_data_in_leaf 限制</text>
+      <text x="668" y="452" font-size="12.5" fill="#92400E">XGBoost 为 level-wise（逐层）</text>
+
+      <!-- 对比表 -->
+      <rect x="40" y="504" width="1200" height="176" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="58" y="534" font-size="14" font-weight="700" fill="#334155">XGBoost vs LightGBM（工程实现对比）</text>
+      <line x1="58" y1="544" x2="1222" y2="544" stroke="#CBD5E1"/>
+      <text x="70" y="572" font-size="12.5" font-weight="700" fill="#334155">维度</text>
+      <text x="330" y="572" font-size="12.5" font-weight="700" fill="#334155">XGBoost</text>
+      <text x="720" y="572" font-size="12.5" font-weight="700" fill="#334155">LightGBM</text>
+      <line x1="58" y1="582" x2="1222" y2="582" stroke="#CBD5E1"/>
+      <text x="70" y="610" font-size="12.5" fill="#475569">分裂搜索</text>
+      <text x="330" y="610" font-size="12.5" fill="#475569">预排序精确贪心（近似分位可选）</text>
+      <text x="720" y="610" font-size="12.5" fill="#B91C1C">直方图 O(k)，更快更省内存</text>
+      <text x="70" y="638" font-size="12.5" fill="#475569">树的生长</text>
+      <text x="330" y="638" font-size="12.5" fill="#475569">level-wise 逐层</text>
+      <text x="720" y="638" font-size="12.5" fill="#B91C1C">leaf-wise 增益最大叶子优先</text>
+      <text x="70" y="666" font-size="12.5" fill="#475569">数据/特征处理</text>
+      <text x="330" y="666" font-size="12.5" fill="#475569">缺失值默认方向、列子采样</text>
+      <text x="720" y="666" font-size="12.5" fill="#B91C1C">+ GOSS 样本采样 + EFB 特征捆绑 + 原生类别特征</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>直方图解决「找分裂慢」，GOSS 解决「样本多」，EFB 解决「特征多」，叶子生长解决「同叶数下精度」；末行对比表给出与 XGBoost 的工程差异。</div>
+  </div>
+
+  <!-- ============ 图 3 · Level 3 内部计算（数值示例） ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：直方图分裂与 GOSS 采样演算</span>
+      <span class="fig-q">核心问题：<b>直方图如何聚合梯度、GOSS 如何加权采样</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="l3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 Z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <!-- 直方图示例 -->
+      <rect x="40" y="60" width="620" height="320" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="58" y="92" font-size="14.5" font-weight="700" fill="#0F766E">直方图分裂示例（特征 x₁，k=3 分箱）</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="58" y="120">样本 x₁ 值：0.5, 1.2 | 2.0, 3.1 | 4.5, 5.0</text>
+        <text x="58" y="146">梯度 g（MSE 下）：2, 0 | −1, −2 | 3, 1（h=2 恒定）</text>
+        <text x="58" y="180" font-weight="700" fill="#B45309">箱 1 [0,2)：G=2, H=4    箱 2 [2,4)：G=−3, H=4    箱 3 [4,6)：G=4, H=4</text>
+        <text x="58" y="214">候选切分：箱1 | (箱2+箱3)：G_L=2, H_L=4；G_R=1, H_R=8</text>
+        <text x="58" y="246" font-weight="700" fill="#B45309">Gain = ½[2²/(4+1) + 1²/(8+1) − (2+1)²/(12+1)] = ½[0.8+0.111−0.692] ≈ 0.11</text>
+        <text x="58" y="278">λ=1，γ=0；Gain &gt; 0 → 采纳分裂（只遍历 k 个箱，不逐样本排序）</text>
+        <text x="58" y="310" fill="#64748B">示例数据为演示用示意数据（口径已标注）</text>
+      </g>
+
+      <!-- GOSS 示例 -->
+      <rect x="680" y="60" width="560" height="320" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="2"/>
+      <text x="698" y="92" font-size="14.5" font-weight="700" fill="#0F766E">GOSS 采样示例（n=10，a=20%，b=10%）</text>
+      <g font-size="12.5" fill="#334155">
+        <text x="698" y="120">|g| 排序：8.0, 6.5 | 3.1, 2.8, 2.2, 1.9, 1.5, 1.0, 0.8, 0.5</text>
+        <text x="698" y="148" font-weight="700" fill="#B45309">大梯度前 20%（2 个）：全保留</text>
+        <text x="698" y="176" font-weight="700" fill="#B45309">小梯度 80% 中随机抽 10%（1 个）</text>
+        <text x="698" y="206" fill="#B45309">被抽中小梯度样本权重放大：(1−a)/b = 0.8/0.1 = 8 倍</text>
+        <text x="698" y="240">每轮实际参与分裂：3 个样本（原 10 个）</text>
+        <text x="698" y="268">梯度总量近似不变 → 信息增益估计近似无偏</text>
+        <text x="698" y="296" fill="#64748B">欠学习的样本（大梯度）保留，聚焦难样本</text>
+        <text x="698" y="320" fill="#64748B">示例数据为演示用示意数据</text>
+      </g>
+
+      <!-- EFB 示例 -->
+      <rect x="40" y="400" width="1200" height="120" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="58" y="430" font-size="14.5" font-weight="700" fill="#B45309">EFB 示例（OneHot 品牌特征捆绑）</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="58" y="458">品牌A（0/1）、品牌B（0/1）、品牌C（0/1）：同一门店只会命中一个品牌 → 三列互斥</text>
+        <text x="58" y="486">捆绑为 1 列：品牌A→0，品牌B→1，品牌C→2（加偏移区分）</text>
+        <text x="58" y="510" fill="#64748B">效果：3 列特征 → 1 列，直方图数量减少，冲突率≈0</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>直方图把 n 个样本的梯度聚合到 k 个箱，分裂只看箱统计量；GOSS 放大被采样的小梯度样本权重以保持无偏；EFB 把互斥 OneHot 列捆绑降维。示例均为演示用示意数据。</div>
+  </div>
+
+  <!-- ============ 图 4 · Level 4 数学机制与实现细节 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现细节：公式、伪代码与维度</span>
+      <span class="fig-q">核心问题：<b>三大技术的关键公式与实现约定</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- 伪代码 -->
+      <rect x="40" y="60" width="560" height="560" rx="10" fill="#0F172A"/>
+      <text x="60" y="94" font-size="15" font-weight="700" fill="#F8FAFC">算法：LightGBM 训练流程（Ke et al., 2017）</text>
+      <line x1="60" y1="106" x2="580" y2="106" stroke="#334155"/>
+      <g font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace" font-size="13.5" fill="#E2E8F0">
+        <text x="60" y="136">输入：{(xᵢ,yᵢ)}ⁿ, 损失 L, 迭代 T, 参数</text>
+        <text x="60" y="158">      (η, num_leaves, max_depth, bin…)</text>
+        <text x="60" y="192">1  EFB：互斥特征捆绑 → 特征维数 p → p'</text>
+        <text x="60" y="228">2  for t = 1 to T:</text>
+        <text x="60" y="256">3    算 g_i, h_i（一阶、二阶梯度）</text>
+        <text x="60" y="284">4    GOSS：按 |g| 排序，选 top-a% + 随机</text>
+        <text x="60" y="306" fill="#93C5FD">      b%，小梯度权重 ×(1−a)/b</text>
+        <text x="60" y="338">5    对每个特征建直方图 (G_bin, H_bin)</text>
+        <text x="60" y="366">6    leaf-wise 选增益最大叶子，按 Gain 分裂</text>
+        <text x="60" y="394">7    w* = −G/(H+λ)，ŷ⁽ᵗ⁾ = ŷ⁽ᵗ⁻¹⁾ + η·f_t</text>
+        <text x="60" y="426">8  end for</text>
+        <text x="60" y="458">输出：ŷ(x) = Σ_{t=0}^{T} η·f_t(x)</text>
+      </g>
+
+      <!-- 公式区 -->
+      <rect x="640" y="60" width="600" height="230" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+      <text x="658" y="92" font-size="14" font-weight="700" fill="#334155">核心公式（论文标准形式）</text>
+      <line x1="658" y1="104" x2="1222" y2="104" stroke="#CBD5E1"/>
+      <g font-size="12.5" fill="#334155">
+        <text x="658" y="130" font-weight="700">直方图箱统计：</text>
+        <text x="800" y="130" fill="#B45309">G_bin = Σ_{i∈bin} g_i，H_bin = Σ_{i∈bin} h_i</text>
+        <text x="658" y="158" font-weight="700">分裂增益：</text>
+        <text x="800" y="158" fill="#B45309">Gain=½[G_L²/(H_L+λ)+G_R²/(H_R+λ)−(G_L+G_R)²/(H_L+H_R+λ)]−γ</text>
+        <text x="658" y="186" font-weight="700">叶子权重：</text>
+        <text x="800" y="186" fill="#B45309">w* = −G/(H+λ)</text>
+        <text x="658" y="214" font-weight="700">GOSS 放大系数：</text>
+        <text x="800" y="214" fill="#B45309">大梯度全留；小梯度抽样 b，权重 ×(1−a)/b</text>
+        <text x="658" y="244" font-weight="700">EFB 冲突率：</text>
+        <text x="800" y="244" fill="#B45309">同时非零样本占比 ≤ 阈值（默认 0.01）</text>
+      </g>
+      <text x="658" y="276" font-size="12" fill="#64748B">直方图差加速：子节点直方图 = 父节点 − 兄弟节点，进一步省算力</text>
+
+      <!-- 维度卡 -->
+      <rect x="640" y="312" width="600" height="308" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="658" y="344" font-size="14" font-weight="700" fill="#B45309">张量维度与实现约定</text>
+      <g font-size="13" fill="#92400E">
+        <text x="658" y="376">X ∈ ℝ^(n×p)：n 样本，p 特征</text>
+        <text x="658" y="404">EFB 后：p → p'（互斥列捆绑，p' ≤ p）</text>
+        <text x="658" y="432">每特征直方图：k 个分箱，存 (G, H) ∈ ℝ^k×2</text>
+        <text x="658" y="460">GOSS 后每轮有效样本：a·n + b·(1−a)·n ≈ 小数</text>
+        <text x="658" y="488">第 t 棵树：num_leaves 个叶子，权重 w ∈ ℝ^leaves</text>
+        <text x="658" y="516">超参：η∈(0,1]，num_leaves，max_depth，bin≈255</text>
+        <text x="658" y="544">实现：直方图建树、leaf-wise、原生类别特征</text>
+        <text x="658" y="572">      （类别最优分区，无需 OneHot）</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>直方图把逐样本统计变为逐箱统计，GOSS 用加权保持梯度分布近似无偏，EFB 靠冲突率约束捆绑安全；伪代码与维度逐项对照论文实现。</div>
+  </div>
+
+  <div class="note">
+    <b>参考来源：</b>Ke, G., Meng, Q., Finley, T., et al. (2017). <i>LightGBM: A Highly Efficient Gradient Boosting Decision Tree</i>. NeurIPS 2017, 3146–3154.
+    公式、算法步骤与维度均按论文标准形式整理；图 3 数值为演示用示意数据。
+  </div>
+
+</div>
+</body>
+</html>

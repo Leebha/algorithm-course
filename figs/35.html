@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>优化器进阶 Momentum / Adam / AdamW · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>优化器进阶 Momentum / Adam / AdamW · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 35 期。承接第 27 期基础梯度下降，本期讲现代深度学习的标配优化器。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：优化器在训练闭环里做什么</span>
+      <span class="fig-q">核心问题：<b>从反向传播拿到梯度后，怎么用它更新权重</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">优化器 = 拿到 ∂L/∂W 后，决定"怎么挪权重"的算法；从朴素 SGD 到 AdamW 是一条演进路线。</text>
+
+      <!-- 演进时间线 -->
+      <rect x="40" y="70" width="1200" height="200" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="105" font-size="14" font-weight="700" fill="#1D4ED8">优化器演进路线</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="145">· 1951 SGD：W ← W − η·g　（最朴素，锯齿震荡）</text>
+        <text x="60" y="180">· 1964 Momentum：加动量，累积历史梯度，像球下山（减少震荡、加速收敛）</text>
+        <text x="60" y="215">· 2012 AdaGrad/RMSProp：每个参数自适应学习率（稀疏特征友好）</text>
+        <text x="60" y="250" fill="#15803D" font-weight="700">· 2014 Adam = Momentum + RMSProp 合体 → 2017 AdamW 修正 Weight Decay → 现代标配</text>
+      </g>
+
+      <!-- 各优化器对比 -->
+      <rect x="40" y="300" width="590" height="380" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="60" y="335" font-size="14" font-weight="700" fill="#0F766E">SGD 的痛点</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="60" y="370">· 损失曲面扁长时，梯度在窄方向很大、宽方向很小</text>
+        <text x="60" y="395">· SGD 在窄方向来回震荡，宽方向走得极慢</text>
+        <text x="60" y="425">· 所有参数共享一个学习率 η</text>
+        <text x="60" y="450">　→ 稀疏特征（如某品牌 ID）和稠密特征（如客流）</text>
+        <text x="60" y="475">　用同一个步长，要么稀疏学不动，要么稠密震荡</text>
+        <text x="60" y="515" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="545">· 客流特征梯度大，品牌 Embedding 梯度稀疏</text>
+        <text x="60" y="570">· 统一学习率 → 客流项学太快震荡，品牌 Embedding 学太慢</text>
+        <text x="60" y="610" fill="#B91C1C" font-weight="700">→ 需要：① 累积历史梯度（Momentum）</text>
+        <text x="60" y="640" fill="#B91C1C" font-weight="700">　　　 ② 每个参数自适应步长（RMSProp/Adam）</text>
+      </g>
+
+      <rect x="650" y="300" width="590" height="380" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="335" font-size="14" font-weight="700" fill="#15803D">Adam/AdamW 的解决思路</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="370">· m（一阶矩）：累积梯度的滑动平均 = Momentum</text>
+        <text x="670" y="400">· v（二阶矩）：累积梯度平方的滑动平均 = RMSProp</text>
+        <text x="670" y="430">· 更新步长 = η · m / √v</text>
+        <text x="670" y="460">　→ 梯度大的参数 v 大，步长自动缩小；</text>
+        <text x="670" y="485">　→ 梯度小的参数 v 小，步长自动放大</text>
+        <text x="670" y="520" fill="#15803D" font-weight="700">效果：</text>
+        <text x="670" y="545">· 客流项梯度大 → v 大 → 步长自动压小，不震荡</text>
+        <text x="670" y="570">· 品牌 Embedding 梯度稀疏 → v 小 → 步长自动放大，学得动</text>
+        <text x="670" y="605" fill="#B45309" font-weight="700">AdamW 比 Adam 多做一件事：</text>
+        <text x="670" y="635">把 Weight Decay（权重衰减）从梯度里解耦出来，</text>
+        <text x="670" y="660">不再和自适应学习率冲突（第 36 期展开）。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>优化器决定"怎么用梯度更新权重"；SGD 锯齿震荡，Adam = Momentum + 自适应步长。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：Momentum 的直觉</span>
+      <span class="fig-q">核心问题：<b>为什么加动量能减少震荡</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 直觉 -->
+      <rect x="40" y="50" width="590" height="300" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">Momentum 直觉：球下山，不是走一步看一步</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">· SGD：每一步只看当前梯度，像一个没惯性的人</text>
+        <text x="60" y="145">　→ 遇到窄谷，左右来回横跳，前进很慢</text>
+        <text x="60" y="180">· Momentum：累积历史梯度，像一个有质量的球</text>
+        <text x="60" y="205">　→ 横跳的分量正负抵消，前进的分量越滚越快</text>
+        <text x="60" y="245" font-family="Cambria,serif">公式：v ← β·v + g；　W ← W − η·v</text>
+        <text x="60" y="280">· β = 0.9（常用），表示保留 90% 的历史速度</text>
+        <text x="60" y="310">· 等效：给梯度加了"惯性"，震荡抵消、方向一致时加速</text>
+      </g>
+
+      <!-- 收敛路径对比 -->
+      <rect x="650" y="50" width="590" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">收敛路径对比（扁长损失曲面）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120">· SGD：锯齿状，在窄方向来回横跳，到达谷底慢</text>
+        <text x="670" y="150">· Momentum：横跳被抵消，沿谷方向快速前进</text>
+        <text x="670" y="185" fill="#0F766E" font-weight="700">门店场景：</text>
+        <text x="670" y="215">· 损失曲面像一个狭长的山谷</text>
+        <text x="670" y="240">　（客流特征方向窄、品牌 Embedding 方向宽）</text>
+        <text x="670" y="270">· SGD 在客流方向横跳，学品牌方向极慢</text>
+        <text x="670" y="295">· Momentum 让客流方向的震荡互相抵消，</text>
+        <text x="670" y="320">　把"动量"全部用在前进方向上，收敛快 2~3 倍</text>
+      </g>
+
+      <!-- Adam 完整公式 -->
+      <rect x="40" y="380" width="1200" height="300" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="415" font-size="14" font-weight="700" fill="#B45309">Adam 完整算法（每个训练步）</text>
+      <g font-size="13" fill="#92400E" font-family="Cambria,serif">
+        <text x="60" y="455">① g = ∂L/∂W　　　　　　　　（反向传播拿到梯度）</text>
+        <text x="60" y="485">② m ← β₁·m + (1−β₁)·g　　　（一阶矩 = 梯度的滑动平均，Momentum）</text>
+        <text x="60" y="515">③ v ← β₂·v + (1−β₂)·g²　　　（二阶矩 = 梯度平方的滑动平均，RMSProp）</text>
+        <text x="60" y="545">④ m̂ = m/(1−β₁ᵗ)，v̂ = v/(1−β₂ᵗ)　（偏差修正：初始 m、v 都是 0，要校正）</text>
+        <text x="60" y="575">⑤ W ← W − η · m̂ / (√v̂ + ε)　（自适应步长更新）</text>
+      </g>
+      <g font-size="12.5" fill="#64748B">
+        <text x="60" y="620">默认超参：β₁=0.9，β₂=0.999，ε=1e-8，η=1e-3（Adam 的默认学习率，比 SGD 大 10~100 倍）</text>
+        <text x="60" y="650" fill="#15803D" font-weight="700">→ Adam 是开箱即用的默认优化器；90% 的深度学习任务不用调参就用 Adam。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Momentum 累积历史梯度抵消震荡；Adam = 一阶矩（动量）+ 二阶矩（自适应步长）。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：Adam vs AdamW 的 Weight Decay 区别</span>
+      <span class="fig-q">核心问题：<b>为什么 2017 年要专门出一个 AdamW</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- Adam 的问题 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">Adam + L2 正则：错在哪</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="60" y="120">· L2 正则：损失里加 λ·W²</text>
+        <text x="60" y="145">· 梯度变成 g ← g + λ·W</text>
+        <text x="60" y="180">· 问题：这个 λ·W 被混进了 m 和 v</text>
+        <text x="60" y="205">　→ v 里不仅有"真实梯度大小"，还有 λ·W 的贡献</text>
+        <text x="60" y="235">· 后果：自适应步长被正则项污染</text>
+        <text x="60" y="260">　→ 梯度稀疏的参数（如品牌 Embedding），</text>
+        <text x="60" y="285">　　λ·W 占比大，v 被撑大，步长被错误压小</text>
+        <text x="60" y="320" fill="#B91C1C" font-weight="700">实际效果：</text>
+        <text x="60" y="350">· Weight Decay 实际强度随参数变化，不是固定 λ</text>
+        <text x="60" y="375">· 稀疏参数被过度惩罚，模型欠拟合</text>
+        <text x="60" y="400">· 稠密参数惩罚不足，过拟合</text>
+        <text x="60" y="435" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="60" y="465">· 品牌 Embedding 梯度稀疏 → 被错误惩罚太多</text>
+        <text x="60" y="490">· 客流特征梯度稠密 → 惩罚不足，过拟合客流噪声</text>
+        <text x="60" y="530" fill="#B91C1C" font-weight="700">→ Adam + L2 名义上是 λ，实际每个参数惩罚强度都不一样</text>
+      </g>
+
+      <!-- AdamW 的做法 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#15803D">AdamW：解耦 Weight Decay</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="670" y="120">· 不再把 λ·W 加进梯度 g</text>
+        <text x="670" y="145">· 先用 Adam 更新：W ← W − η · m̂/(√v̂+ε)</text>
+        <text x="670" y="175">· 再单独做权重衰减：W ← W − η · λ · W</text>
+        <text x="670" y="210" fill="#15803D" font-weight="700">好处：</text>
+        <text x="670" y="240">· m、v 只反映真实梯度，不被正则污染</text>
+        <text x="670" y="265">· 每个参数的衰减强度都是固定的 λ</text>
+        <text x="670" y="290">　→ 客流特征和品牌 Embedding 惩罚强度一致</text>
+        <text x="670" y="320">· 这就是为什么 BERT、GPT、LLaMA 全部用 AdamW</text>
+        <text x="670" y="355" fill="#0F766E" font-weight="700">默认超参：</text>
+        <text x="670" y="385">· β₁=0.9，β₂=0.999，ε=1e-8</text>
+        <text x="670" y="410">· lr=1e-3 ~ 3e-4（Transformer 用 3e-4）</text>
+        <text x="670" y="435">· weight_decay=0.01（标配）</text>
+        <text x="670" y="475" fill="#B45309" font-weight="700">门店 CVR 模型：</text>
+        <text x="670" y="505">· MLP 部分用 AdamW，weight_decay=1e-4</text>
+        <text x="670" y="530">· LayerNorm 的 γ、β 不做 weight decay</text>
+        <text x="670" y="555">· Embedding 层 weight_decay 通常设 0（避免惩罚向量）</text>
+        <text x="670" y="595" fill="#15803D" font-weight="700">→ AdamW = Adam + 解耦的权重衰减，现代深度学习默认优化器。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Adam 把 L2 混进梯度污染了自适应步长；AdamW 把权重衰减单独拿出来做，每个参数惩罚强度一致。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：学习率调度与选型建议</span>
+      <span class="fig-q">核心问题：<b>什么时候用 SGD，什么时候用 AdamW</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 学习率调度 -->
+      <rect x="40" y="50" width="590" height="300" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">学习率调度（Learning Rate Schedule）</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="120">· 固定学习率：训练全程 η 不变，简单但收敛后会震荡</text>
+        <text x="60" y="150">· Warmup + Decay：现代标配</text>
+        <text x="60" y="175">　前 1% 步数：η 从 0 线性升到峰值（warmup）</text>
+        <text x="60" y="200">　之后：η 余弦衰减到 0（cosine decay）</text>
+        <text x="60" y="235" fill="#B45309" font-weight="700">为什么要 Warmup：</text>
+        <text x="60" y="265">· 训练初期权重随机，梯度很大，直接大学习率会崩</text>
+        <text x="60" y="290">· warmup 让模型先"热身"，再放开学习率</text>
+        <text x="60" y="320">· Transformer 训练必须 warmup，否则 loss 直接 NaN</text>
+      </g>
+
+      <!-- 选型 -->
+      <rect x="650" y="50" width="590" height="300" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#0F766E">优化器选型决策树</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="670" y="120">· 表格 MLP / CTR/CVR 预测 → AdamW，lr=1e-3</text>
+        <text x="670" y="150">· Transformer / LLM 预训练 → AdamW，lr=3e-4，warmup</text>
+        <text x="670" y="180">· 图像分类（大 batch）→ SGD + Momentum，泛化更好</text>
+        <text x="670" y="210">· 稀疏特征为主（ID Embedding）→ AdamW（自适应步长救稀疏）</text>
+        <text x="670" y="245" fill="#B91C1C" font-weight="700">避坑：</text>
+        <text x="670" y="275">· 不要用原始 Adam（带 L2 的那个），用 AdamW</text>
+        <text x="670" y="300">· 不要用太大学习率：Adam 默认 1e-3，Transformer 3e-4</text>
+        <text x="670" y="325">· 不要跳过 warmup：深层网络直接大学习率会崩</text>
+      </g>
+
+      <!-- 门店落地 -->
+      <rect x="40" y="380" width="1200" height="300" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="415" font-size="14" font-weight="700" fill="#15803D">门店 CVR 模型训练配置建议</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="450">· 优化器：AdamW，β₁=0.9，β₂=0.999，ε=1e-8</text>
+        <text x="60" y="480">· 学习率：峰值 1e-3，前 500 步 warmup，之后余弦衰减到 0</text>
+        <text x="60" y="510">· Weight Decay：1e-4；LayerNorm 的 γ/β 和 Embedding 层不做 decay</text>
+        <text x="60" y="540">· Batch size：256；梯度裁剪 max_norm=1.0（防梯度爆炸，第 33 期讲过）</text>
+        <text x="60" y="575" fill="#B45309" font-weight="700">· 冷启动期：先单独训 GBDT 强基线，再训 GNN+MLP 融合模型</text>
+        <text x="60" y="605" fill="#B45309" font-weight="700">· 联合微调期：BrandEncoder / AOIAggregator / CVRHead 用不同学习率</text>
+        <text x="60" y="635" fill="#15803D" font-weight="700">→ 优化器是训练的"油门"，AdamW + Warmup + Cosine Decay 是现代标配，不用纠结。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>AdamW 是默认选择；Warmup + Cosine Decay 是学习率调度标配；图像大 batch 才考虑 SGD。</div>
+  </div>
+
+</div>
+</body>
+</html>

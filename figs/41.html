@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformer Encoder 架构 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>Transformer Encoder 架构 · C4 分层技术图解</h1>
+    <p>主题：第二阶段「深度学习进阶」第 41 期。把前面学的 Self-Attention、LayerNorm、FFN 拼成完整的 Transformer Encoder——BERT 的本体。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：Transformer Encoder 全貌</span>
+      <span class="fig-q">核心问题：<b>从输入到输出，数据走了哪几步</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 输入 -->
+      <rect x="40" y="50" width="280" height="600" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">输入层</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="60" y="125">① Token Embedding</text>
+        <text x="60" y="150">　把每个 token 映射成 d_model 维向量</text>
+        <text x="60" y="175">　例：周边品牌列表 → 品牌 Embedding</text>
+        <text x="60" y="215">② Positional Encoding</text>
+        <text x="60" y="240">　加位置信息（第 42 期展开）</text>
+        <text x="60" y="265">　Self-Attention 本身不知道顺序</text>
+        <text x="60" y="305">③ 相加：</text>
+        <text x="60" y="330">　input = TokenEmb + PosEnc</text>
+        <text x="60" y="355">　形状：(batch, seq_len, d_model)</text>
+        <text x="60" y="400" fill="#B45309" font-weight="700">例：周边 10 个品牌</text>
+        <text x="60" y="425">　input: (32, 10, 512)</text>
+        <text x="60" y="470" fill="#15803D" font-weight="700">→ 输入准备好，开始进 Encoder 层。</text>
+      </g>
+
+      <!-- N层Encoder -->
+      <rect x="380" y="50" width="520" height="600" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="400" y="85" font-size="14" font-weight="700" fill="#15803D">N × Encoder Block（通常 N=6）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="400" y="125" fill="#B45309" font-weight="700">每个 Block 做两件事：</text>
+        <text x="400" y="155">① Multi-Head Self-Attention</text>
+        <text x="400" y="180">　所有位置互相看，融合全局信息</text>
+        <text x="400" y="205">　+ 残差连接 + LayerNorm</text>
+        <text x="400" y="240">② Feed Forward Network (FFN)</text>
+        <text x="400" y="265">　两层 MLP，对每个位置独立做变换</text>
+        <text x="400" y="290">　FFN(x) = max(0, xW_1+b_1)W_2+b_2</text>
+        <text x="400" y="315">　+ 残差连接 + LayerNorm</text>
+        <text x="400" y="355" fill="#B45309" font-weight="700">堆叠 6 层：</text>
+        <text x="400" y="385">　第 1 层：学局部关系（相邻品牌）</text>
+        <text x="400" y="410">　第 2-3 层：学中距离关系（同业态）</text>
+        <text x="400" y="435">　第 4-6 层：学全局关系（整个商圈生态）</text>
+        <text x="400" y="475" fill="#B45309" font-weight="700">为什么堆多层：</text>
+        <text x="400" y="505">　一层 Attention 只看一步关系</text>
+        <text x="400" y="530">　6 层 = 6 次信息传递，能学到深层关系</text>
+        <text x="400" y="570" fill="#15803D" font-weight="700">→ 每层输出维度不变，都是 (batch, seq, 512)。</text>
+      </g>
+
+      <!-- 输出 -->
+      <rect x="950" y="50" width="290" height="600" rx="10" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+      <text x="970" y="85" font-size="14" font-weight="700" fill="#0F766E">输出层</text>
+      <g font-size="12.5" fill="#134E4A">
+        <text x="970" y="125">· 输出：(batch, seq_len, d_model)</text>
+        <text x="970" y="150">　每个位置都变成了"融合全局信息"的向量</text>
+        <text x="970" y="185" fill="#B45309" font-weight="700">下游任务：</text>
+        <text x="970" y="215">· 分类：取第一个位置（[ CLS ]）做分类头</text>
+        <text x="970" y="240">· 回归：聚合所有位置向量 → 预测值</text>
+        <text x="970" y="265">· 生成：接 Decoder（Seq2Seq 任务）</text>
+        <text x="970" y="305" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="970" y="335">· 输入：周边 10 个品牌 Embedding</text>
+        <text x="970" y="360">· 输出：每个品牌都融合了周边生态</text>
+        <text x="970" y="385">· 聚合 10 个向量 → 位置生态向量</text>
+        <text x="970" y="410">· 喂给 CVR 预测头</text>
+        <text x="970" y="450" fill="#15803D" font-weight="700">→ BERT 就是这个 Encoder 堆 12 层。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>输入 Embedding + 位置编码 → N×Encoder Block（Attention + FFN）→ 输出每个位置的上下文向量；维度全程不变。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：一个 Encoder Block 的内部结构</span>
+      <span class="fig-q">核心问题：<b>Attention 和 FFN 为什么都要加残差连接</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- Block内部 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B45309">一个 Encoder Block 的数据流</text>
+      <g font-size="12.5" fill="#92400E">
+        <text x="60" y="125" font-family="Cambria,serif">输入 x: (batch, seq, 512)</text>
+        <text x="60" y="160" fill="#B45309" font-weight="700">子层1：Multi-Head Self-Attention</text>
+        <text x="60" y="190" font-family="Cambria,serif">attn_out = MHA(x, x, x)</text>
+        <text x="60" y="215" font-family="Cambria,serif">x = LayerNorm(x + attn_out)  ← 残差连接</text>
+        <text x="60" y="255" fill="#B45309" font-weight="700">子层2：Feed Forward Network</text>
+        <text x="60" y="285" font-family="Cambria,serif">ffn_out = FFN(x)</text>
+        <text x="60" y="310" font-family="Cambria,serif">x = LayerNorm(x + ffn_out)  ← 残差连接</text>
+        <text x="60" y="350" fill="#B45309" font-weight="700">输出 x: (batch, seq, 512)</text>
+        <text x="60" y="390" fill="#B45309" font-weight="700">为什么要残差连接（x + sublayer(x)）：</text>
+        <text x="60" y="420">· 6 层堆起来，如果没有残差，梯度会消失</text>
+        <text x="60" y="445">· 残差让梯度可以"直达"任意层</text>
+        <text x="60" y="470">· 就算某层学不到东西，也不会变差</text>
+        <text x="60" y="495">· 类比：每步只学"增量"，不重写整个表示</text>
+        <text x="60" y="530" fill="#B45309" font-weight="700">为什么要 LayerNorm：</text>
+        <text x="60" y="560">· 每层输出分布不一样，归一化稳定训练</text>
+        <text x="60" y="585">· Transformer 用 Pre-Norm（先 Norm 再进子层）</text>
+        <text x="60" y="610">　训练更稳定，不需要 Warmup</text>
+      </g>
+
+      <!-- FFN细节 -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#1D4ED8">FFN（Feed Forward Network）细节</text>
+      <g font-size="12.5" fill="#1E3A8A">
+        <text x="670" y="125">· FFN 对每个位置独立做，不跨位置</text>
+        <text x="670" y="150">· Attention 负责"跨位置融合信息"</text>
+        <text x="670" y="175">· FFN 负责"每个位置自己做非线性变换"</text>
+        <text x="670" y="210" fill="#B45309" font-weight="700">公式：</text>
+        <text x="670" y="240" font-family="Cambria,serif">FFN(x) = max(0, xW_1 + b_1) W_2 + b_2</text>
+        <text x="670" y="270">· 第一层：512 → 2048（升维 4 倍）</text>
+        <text x="670" y="295">· ReLU 激活</text>
+        <text x="670" y="320">· 第二层：2048 → 512（降回原维度）</text>
+        <text x="670" y="355" fill="#B45309" font-weight="700">为什么升维再降维：</text>
+        <text x="670" y="385">· 中间 2048 维是"特征扩展空间"</text>
+        <text x="670" y="410">· 让模型有更多容量做非线性变换</text>
+        <text x="670" y="435">· 占 Transformer 总参数量的 2/3</text>
+        <text x="670" y="470" fill="#B45309" font-weight="700">门店场景：</text>
+        <text x="670" y="500">· Attention 层：每个品牌知道了周边有谁</text>
+        <text x="670" y="525">· FFN 层：每个品牌基于这个信息，自己做"消化"</text>
+        <text x="670" y="550">　→ 这个位置的客流大概多少、客单价多少</text>
+        <text x="670" y="590" fill="#15803D" font-weight="700">→ Attention 管"信息交换"，FFN 管"信息加工"。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>每个 Block = Attention（跨位置融合）+ 残差+Norm + FFN（位置内加工）+ 残差+Norm；残差让 6 层堆叠可训练。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：完整数据流与参数量</span>
+      <span class="fig-q">核心问题：<b>一个 Transformer Encoder 有多少参数</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 数据流 -->
+      <rect x="40" y="50" width="590" height="630" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#15803D">完整数据流（以 d_model=512, N=6 为例）</text>
+      <g font-size="12.5" fill="#166534">
+        <text x="60" y="125">输入: (batch=32, seq=10, d_model=512)</text>
+        <text x="60" y="160" fill="#B45309" font-weight="700">Layer 1:</text>
+        <text x="60" y="185">　MHA: Q/K/V 各 512×512 → 输出投影 512×512</text>
+        <text x="60" y="210">　残差 + LayerNorm</text>
+        <text x="60" y="235">　FFN: 512×2048 + 2048×512</text>
+        <text x="60" y="260">　残差 + LayerNorm</text>
+        <text x="60" y="285">　输出: (32, 10, 512) —— 维度不变</text>
+        <text x="60" y="320" fill="#B45309" font-weight="700">Layer 2-6: 同上，每层独立参数</text>
+        <text x="60" y="360" fill="#B45309" font-weight="700">输出: (32, 10, 512)</text>
+        <text x="60" y="400" fill="#B45309" font-weight="700">参数量估算：</text>
+        <text x="60" y="430">· MHA 每层：4 × 512×512 ≈ 1M 参数</text>
+        <text x="60" y="455">· FFN 每层：512×2048 + 2048×512 ≈ 2M 参数</text>
+        <text x="60" y="480">· 每层 ≈ 3M 参数</text>
+        <text x="60" y="505">· 6 层 ≈ 18M 参数</text>
+        <text x="60" y="530">· BERT-base（12层, 768维）≈ 110M 参数</text>
+        <text x="60" y="565" fill="#15803D" font-weight="700">→ FFN 占 2/3 参数，Attention 占 1/3。</text>
+      </g>
+
+      <!-- BERT vs GPT -->
+      <rect x="650" y="50" width="590" height="630" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="670" y="85" font-size="14" font-weight="700" fill="#B91C1C">Transformer Encoder vs Decoder</text>
+      <g font-size="12.5" fill="#991B1B">
+        <text x="670" y="125" fill="#B45309" font-weight="700">Encoder（BERT 用）：</text>
+        <text x="670" y="155">· 双向注意力：每个位置能看所有位置</text>
+        <text x="670" y="180">· 适合理解任务：分类、聚类、特征提取</text>
+        <text x="670" y="205">· 输出：每个位置的上下文向量</text>
+        <text x="670" y="250" fill="#B45309" font-weight="700">Decoder（GPT 用）：</text>
+        <text x="670" y="280">· 单向注意力：每个位置只能看前面的位置</text>
+        <text x="670" y="305">· 适合生成任务：写文章、对话、翻译</text>
+        <text x="670" y="330">· 输出：下一个 token 的概率分布</text>
+        <text x="670" y="370" fill="#B45309" font-weight="700">我们这期讲的是 Encoder：</text>
+        <text x="670" y="400">· 因为你的场景是"理解"不是"生成"</text>
+        <text x="670" y="425">· 输入周边品牌列表 → 输出位置生态向量</text>
+        <text x="670" y="450">· 是理解任务，用 Encoder 就够了</text>
+        <text x="670" y="490" fill="#B91C1C" font-weight="700">注意：</text>
+        <text x="670" y="520">· 不要一上来就用 GPT 类 Decoder</text>
+        <text x="670" y="545">· 特征提取/分类任务，Encoder 更轻、更快</text>
+        <text x="670" y="570">· 而且 Encoder 预训练模型（BERT）生态成熟</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>数据流维度全程不变；FFN 占 2/3 参数；Encoder 做理解、Decoder 做生成，你的场景用 Encoder。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制：在可计算开店模型中的位置</span>
+      <span class="fig-q">核心问题：<b>Transformer Encoder 怎么接进你的体系</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- 接入方式 -->
+      <rect x="40" y="50" width="1200" height="630" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">可计算开店模型中的 Transformer Encoder 接入</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="125" fill="#B45309" font-weight="700">输入：一个 AOI 周边的 N 个品牌列表</text>
+        <text x="60" y="155">　每个品牌的 Embedding：品牌向量（已预训练）+ 距离特征 + 业态特征</text>
+        <text x="60" y="185">　序列长度 N：周边 50-200 个 POI</text>
+        <text x="60" y="220" fill="#B45309" font-weight="700">Transformer Encoder 处理：</text>
+        <text x="60" y="250">　· 加位置编码（品牌在周边的方位/距离排序）</text>
+        <text x="60" y="275">　· 6 层 Encoder Block，每个品牌融合周边所有品牌信息</text>
+        <text x="60" y="300">　· 输出：N 个融合后的品牌向量</text>
+        <text x="60" y="335" fill="#B45309" font-weight="700">聚合 → CVR 头：</text>
+        <text x="60" y="365">　· 平均池化 / Attention 池化 → 位置生态向量 (512维)</text>
+        <text x="60" y="390">　· 和位置 Embedding、品牌 Embedding 拼接</text>
+        <text x="60" y="415">　· 喂给 MLP CVR 预测头 → 预测转化率</text>
+        <text x="60" y="455" fill="#B45309" font-weight="700">和 GraphSAGE 的关系：</text>
+        <text x="60" y="485">　· GraphSAGE：图结构预定义邻居，消息传递</text>
+        <text x="60" y="510">　· Transformer Encoder：把周边品牌当序列，动态注意力</text>
+        <text x="60" y="535">　· 两者可以融合：GNN 做全局图结构，Transformer 做局部序列</text>
+        <text x="60" y="575" fill="#B91C1C" font-weight="700">避坑：</text>
+        <text x="60" y="605">　· 不要一上来就 12 层，先跑 2-3 层看效果</text>
+        <text x="60" y="630">　· 数据量不够时，Transformer 不如 GBDT</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Transformer Encoder 做周边品牌序列的全局理解，输出位置生态向量；和 GNN 互补，不是替代。</div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>交叉熵损失 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-line:#93C5FD; --blue-fill:#EFF6FF;
+    --teal:#0F766E; --teal-line:#5EEAD4; --teal-fill:#F0FDFA;
+    --amber:#B45309; --amber-line:#FCD34D; --amber-fill:#FFFBEB;
+    --green:#15803D; --green-line:#86EFAC; --green-fill:#F0FDF4;
+    --red:#B91C1C; --red-line:#FCA5A5; --red-fill:#FEF2F2;
+    --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  .note{background:var(--teal-fill);border-left:4px solid var(--teal);padding:12px 16px;border-radius:6px;
+        font-size:13.5px;color:#134E4A;line-height:1.7;margin:18px 0 4px;}
+</style>
+<!-- RWD-MOBILE-INJECT -->
+
+<style id="rwd-mobile">
+/* 移动端可读化（≤640px），桌面端不受影响 */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding:16px 12px;}
+  .page{max-width:100%;}
+  .doc-head{padding-bottom:12px;margin-bottom:16px;}
+  .doc-head h1{font-size:21px;line-height:1.4;}
+  .doc-head p{font-size:15px;line-height:1.75;}
+  .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+  .fig-head{padding:12px 14px 8px;gap:8px;}
+  .fig-no{font-size:14px;}
+  .fig-title{font-size:15.5px;line-height:1.45;}
+  .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+  .fig-svg{width:1160px;max-width:none;height:auto;}
+  .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+}
+</style>
+
+<!-- /RWD-MOBILE-INJECT -->
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>交叉熵损失 · C4 分层技术图解</h1>
+    <p>主题：阶段 4 第 2 期。上一期讲了梯度下降这个"发动机"，它要降的目标就是损失函数；分类任务里几乎一律用交叉熵。本阶段配套门店转化率场景：把门店分成"高转化/低转化"两类，模型输出概率 p，真实标签 y，交叉熵衡量两者差多少。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量·决策 / #15803D 输出 / #B91C1C 警示。</p>
+  </div>
+
+  <!-- ============ 图 1 · 整体架构 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 1</span>
+      <span class="fig-title">Level 1 · 整体架构：交叉熵在比什么</span>
+      <span class="fig-q">核心问题：<b>交叉熵到底在衡量什么差距</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">交叉熵 = 用模型预测的概率分布去编码真实标签，需要多少"额外信息量"——差距越大，损失越大。</text>
+
+      <!-- 真实分布 -->
+      <rect x="60" y="70" width="340" height="260" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="80" y="102" font-size="14" font-weight="700" fill="#15803D">真实分布 Q（标签）</text>
+      <g font-size="13" fill="#166534">
+        <text x="80" y="140">门店实际是高转化店：</text>
+        <text x="80" y="175" font-family="Cambria,serif" font-size="18">Q = [高转化:1, 低转化:0]</text>
+        <text x="80" y="215" fill="#64748B">→ 真实答案是确定的</text>
+        <text x="80" y="245" fill="#64748B">→ 高转化概率=1，低转化概率=0</text>
+        <text x="80" y="290" font-size="12" fill="#15803D">演示用示意数据</text>
+      </g>
+
+      <!-- 预测分布 -->
+      <rect x="470" y="70" width="340" height="260" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="490" y="102" font-size="14" font-weight="700" fill="#1D4ED8">预测分布 P（模型输出）</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="490" y="140">模型猜这家店是高转化的概率：</text>
+        <text x="490" y="175" font-family="Cambria,serif" font-size="18">P = [高转化:p=0.8, 低转化:0.2]</text>
+        <text x="490" y="215" fill="#64748B">→ 模型有自己的"信心度"</text>
+        <text x="490" y="245" fill="#64748B">→ p 越接近 1 越自信是高转化店</text>
+      </g>
+
+      <!-- 交叉熵 -->
+      <rect x="880" y="70" width="340" height="260" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="900" y="102" font-size="14" font-weight="700" fill="#B45309">交叉熵 L(P,Q)</text>
+      <g font-size="13" fill="#92400E">
+        <text x="900" y="140">衡量 P 和 Q 差多远：</text>
+        <text x="900" y="175" font-family="Cambria,serif">L = −Σ Qᵢ · log Pᵢ</text>
+        <text x="900" y="215" fill="#64748B">本例：L = −log(0.8) ≈ 0.22</text>
+        <text x="900" y="245" fill="#15803D" font-weight="700">→ 模型猜对且较自信，损失小</text>
+      </g>
+
+      <line x1="400" y1="200" x2="470" y2="200" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+      <line x1="810" y1="200" x2="880" y2="200" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- 直觉条 -->
+      <rect x="60" y="380" width="1160" height="120" rx="10" fill="#F0FDFA" stroke="#14B8A6" stroke-width="1.5"/>
+      <text x="80" y="415" font-size="14" font-weight="700" fill="#0F766E">直觉</text>
+      <g font-size="13" fill="#134E4A">
+        <text x="80" y="448">· 模型猜对且越自信（p→1），log(p)→0，损失→0</text>
+        <text x="80" y="478">· 模型猜错且越自信（真为高转化却猜 p→0），−log(p)→∞，损失爆炸——惩罚"自信地犯错"</text>
+      </g>
+
+      <rect x="60" y="530" width="1160" height="90" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="80" y="565" font-size="14" font-weight="700" fill="#B45309">本质</text>
+      <text x="80" y="598" font-size="13" fill="#92400E">真实标签是一个确定的分布（one-hot），模型输出一个概率分布；交叉熵取两者对数期望，差值越大惩罚越重，引导模型把概率集中到正确类别上。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>Q 是真实标签分布，P 是模型预测概率，交叉熵 L = −Σ Q·log P 衡量两者差距。</div>
+  </div>
+
+  <!-- ============ 图 2 · 核心模块 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 2</span>
+      <span class="fig-title">Level 2 · 核心模块：二分类交叉熵 BCE 公式拆解</span>
+      <span class="fig-q">核心问题：<b>一个门店样本的损失怎么算出来</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#0F766E"/>
+        </marker>
+      </defs>
+
+      <rect x="40" y="50" width="1200" height="130" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#1D4ED8">二分类交叉熵 Binary Cross-Entropy（BCE）</text>
+      <text x="60" y="125" font-family="Cambria,serif" font-size="22" fill="#1E3A8A">L = −[ y · log(p) + (1 − y) · log(1 − p) ]</text>
+      <text x="60" y="158" font-size="12.5" fill="#64748B">y = 真实标签（1=高转化店，0=低转化店）　　p = 模型预测这家店是高转化店的概率（0~1）</text>
+
+      <!-- 两项拆解 -->
+      <rect x="40" y="210" width="580" height="260" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="60" y="245" font-size="14" font-weight="700" fill="#15803D">第一项：y · log(p)</text>
+      <g font-size="13" fill="#166534">
+        <text x="60" y="282">当 y=1（真是高转化店）时生效：</text>
+        <text x="60" y="315" font-family="Cambria,serif">L = −log(p)</text>
+        <text x="60" y="350" fill="#64748B">· p=0.9 → L=−log(0.9)≈0.11（猜得准，损失小）</text>
+        <text x="60" y="380" fill="#64748B">· p=0.1 → L=−log(0.1)≈2.30（猜成低转化，损失大）</text>
+        <text x="60" y="425" fill="#15803D" font-weight="700">→ 模型越敢把概率压向"高转化"，损失越小</text>
+      </g>
+
+      <rect x="660" y="210" width="580" height="260" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="680" y="245" font-size="14" font-weight="700" fill="#B91C1C">第二项：(1−y) · log(1−p)</text>
+      <g font-size="13" fill="#991B1B">
+        <text x="680" y="282">当 y=0（真是低转化店）时生效：</text>
+        <text x="680" y="315" font-family="Cambria,serif">L = −log(1−p)</text>
+        <text x="680" y="350" fill="#64748B">· p=0.1 → L=−log(0.9)≈0.11（猜得准，损失小）</text>
+        <text x="680" y="380" fill="#64748B">· p=0.9 → L=−log(0.1)≈2.30（猜成高转化，损失大）</text>
+        <text x="680" y="425" fill="#B91C1C" font-weight="700">→ 模型越敢把概率压向"低转化"，损失越小</text>
+      </g>
+
+      <!-- 关键：标签二选一 -->
+      <rect x="40" y="500" width="1200" height="120" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="2"/>
+      <text x="60" y="535" font-size="14" font-weight="700" fill="#B45309">关键机制：标签 y 是 0/1，两项永远只有一项生效</text>
+      <g font-size="13" fill="#92400E">
+        <text x="60" y="568">y=1 → 第二项 (1−y)=0，只剩 −log(p)；　y=0 → 第一项 y=0，只剩 −log(1−p)</text>
+        <text x="60" y="598">→ 相当于：模型在"正确类别"上押的概率越低，惩罚越重；梯度下降就推着 p 往正确方向走。</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>BCE 公式两项由标签 y 二选一，等价于"在正确类别上押对概率给奖励、押错给重罚"。</div>
+  </div>
+
+  <!-- ============ 图 3 · 内部计算 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 3</span>
+      <span class="fig-title">Level 3 · 内部计算：四种情况损失对比</span>
+      <span class="fig-q">核心问题：<b>模型什么时候损失大、什么时候小</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <text x="40" y="34" font-size="15" font-weight="700" fill="#1E3A8A">2×2 矩阵：真实标签 × 模型信心度，看损失大小（演示用示意数据）。</text>
+
+      <!-- 表头 -->
+      <rect x="200" y="60" width="460" height="50" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="430" y="92" text-anchor="middle" font-size="14" font-weight="700" fill="#1D4ED8">模型预测 p 高（自信是高转化店）</text>
+      <rect x="700" y="60" width="460" height="50" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="930" y="92" text-anchor="middle" font-size="14" font-weight="700" fill="#B91C1C">模型预测 p 低（自信是低转化店）</text>
+
+      <!-- y=1 行 -->
+      <rect x="40" y="130" width="140" height="220" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+      <text x="110" y="240" text-anchor="middle" font-size="14" font-weight="700" fill="#15803D">真实 y=1</text>
+      <text x="110" y="265" text-anchor="middle" font-size="12" fill="#64748B">真是高转化店</text>
+
+      <rect x="200" y="130" width="460" height="220" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="220" y="165" font-size="13" font-weight="700" fill="#15803D">✅ 猜对且自信</text>
+      <g font-size="13" fill="#166534">
+        <text x="220" y="200">p=0.95，真是高转化店</text>
+        <text x="220" y="235" font-family="Cambria,serif">L = −log(0.95) ≈ 0.05</text>
+        <text x="220" y="275" fill="#64748B">损失极小，模型已经学会</text>
+        <text x="220" y="305" fill="#15803D" font-weight="700">→ 继续保持</text>
+      </g>
+
+      <rect x="700" y="130" width="460" height="220" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="720" y="165" font-size="13" font-weight="700" fill="#B91C1C">❌ 自信地猜错</text>
+      <g font-size="13" fill="#991B1B">
+        <text x="720" y="200">p=0.05，真是高转化店</text>
+        <text x="720" y="235" font-family="Cambria,serif">L = −log(0.05) ≈ 3.00</text>
+        <text x="720" y="275" fill="#64748B">损失爆炸，梯度强烈推 p 往上走</text>
+        <text x="720" y="305" fill="#B91C1C" font-weight="700">→ 最该被纠正的错误</text>
+      </g>
+
+      <!-- y=0 行 -->
+      <rect x="40" y="370" width="140" height="220" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+      <text x="110" y="480" text-anchor="middle" font-size="14" font-weight="700" fill="#B91C1C">真实 y=0</text>
+      <text x="110" y="505" text-anchor="middle" font-size="12" fill="#64748B">真是低转化店</text>
+
+      <rect x="200" y="370" width="460" height="220" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="220" y="405" font-size="13" font-weight="700" fill="#B91C1C">❌ 自信地猜错</text>
+      <g font-size="13" fill="#991B1B">
+        <text x="220" y="440">p=0.95，真是低转化店</text>
+        <text x="220" y="475" font-family="Cambria,serif">L = −log(0.05) ≈ 3.00</text>
+        <text x="220" y="515" fill="#64748B">损失爆炸，梯度强烈推 p 往下走</text>
+        <text x="220" y="545" fill="#B91C1C" font-weight="700">→ 最该被纠正的错误</text>
+      </g>
+
+      <rect x="700" y="370" width="460" height="220" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="720" y="405" font-size="13" font-weight="700" fill="#15803D">✅ 猜对且自信</text>
+      <g font-size="13" fill="#166534">
+        <text x="720" y="440">p=0.05，真是低转化店</text>
+        <text x="720" y="475" font-family="Cambria,serif">L = −log(0.95) ≈ 0.05</text>
+        <text x="720" y="515" fill="#64748B">损失极小，模型已经学会</text>
+        <text x="720" y="545" fill="#15803D" font-weight="700">→ 继续保持</text>
+      </g>
+
+      <text x="60" y="630" font-size="13" fill="#B45309" font-weight="700">规律：交叉熵对"自信地犯错"惩罚极重（−log(0.05)≈3），对"猜对且自信"几乎不惩罚（≈0.05）——这正是它训练高效的原因。</text>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>对角线上"猜对且自信"损失≈0；反对角线"自信地猜错"损失爆炸，梯度下降重点纠正这类错误。</div>
+  </div>
+
+  <!-- ============ 图 4 · 数学机制与实现 ============ -->
+  <div class="fig">
+    <div class="fig-head">
+      <span class="fig-no">图 4</span>
+      <span class="fig-title">Level 4 · 数学机制与实现：为什么分类用交叉熵不用 MSE</span>
+      <span class="fig-q">核心问题：<b>MSE 也能算差距，分类为什么偏选交叉熵</b></span>
+    </div>
+    <svg class="fig-svg" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <!-- MSE vs BCE -->
+      <rect x="40" y="50" width="580" height="280" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="2"/>
+      <text x="60" y="85" font-size="14" font-weight="700" fill="#B91C1C">MSE 做分类：梯度消失问题</text>
+      <g font-size="13" fill="#991B1B">
+        <text x="60" y="120" font-family="Cambria,serif">L = (p − y)²</text>
+        <text x="60" y="155">配合 sigmoid 时，梯度 ∝ p(1−p)·(p−y)</text>
+        <text x="60" y="190" fill="#64748B">· 模型很错但 p 接近 0 或 1 时，p(1−p)≈0</text>
+        <text x="60" y="220" fill="#64748B">· → 梯度趋近 0，学不动、收敛慢</text>
+        <text x="60" y="260" fill="#B91C1C" font-weight="700">→ 自信地犯错时反而得不到有效纠正</text>
+      </g>
+
+      <rect x="660" y="50" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="85" font-size="14" font-weight="700" fill="#15803D">BCE 做分类：梯度干净</text>
+      <g font-size="13" fill="#166534">
+        <text x="680" y="120" font-family="Cambria,serif">∂L/∂(logit) = p − y</text>
+        <text x="680" y="155">sigmoid 导数被消掉，梯度只剩预测误差</text>
+        <text x="680" y="190" fill="#64748B">· 模型越错，p−y 越大，梯度越猛</text>
+        <text x="680" y="220" fill="#64748B">· → 不会梯度消失，收敛快、稳定</text>
+        <text x="680" y="260" fill="#15803D" font-weight="700">→ 这就是分类任务默认用交叉熵的原因</text>
+      </g>
+
+      <!-- 多分类 + 落地 -->
+      <rect x="40" y="360" width="580" height="280" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>
+      <text x="60" y="395" font-size="14" font-weight="700" fill="#1D4ED8">多分类扩展：Softmax + 交叉熵</text>
+      <g font-size="13" fill="#1E3A8A">
+        <text x="60" y="430">门店分三类：高转化/中转化/低转化</text>
+        <text x="60" y="465">→ Softmax 把输出归一化成三类概率（和=1）</text>
+        <text x="60" y="500" font-family="Cambria,serif">L = −Σᵢ yᵢ · log(pᵢ)</text>
+        <text x="60" y="535" fill="#64748B">真实类别 yᵢ=1，其余=0，还是只罚正确类</text>
+        <text x="60" y="575" fill="#64748B">→ 梯度同样干净：∂L/∂logit = pᵢ − yᵢ</text>
+      </g>
+
+      <rect x="660" y="360" width="580" height="280" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="2"/>
+      <text x="680" y="395" font-size="14" font-weight="700" fill="#15803D">门店转化率落地</text>
+      <g font-size="13" fill="#166534">
+        <text x="680" y="430">① 标签：门店历史成交转化率分档（高/低）</text>
+        <text x="680" y="460">② 特征：区位（社区/写字楼/商圈）、业态（标准/快取/精品）、客流、面积、陈列</text>
+        <text x="680" y="490">③ 模型：sigmoid 输出 p=高转化概率</text>
+        <text x="680" y="520">④ 损失：BCE，梯度下降最小化</text>
+        <text x="680" y="550">⑤ 输出：新门店 p 值，辅助选址/运营决策</text>
+        <text x="680" y="590" fill="#B45309">注意：回归预测具体转化率数值时用 MSE，分类判定高/低转化时才用 BCE</text>
+      </g>
+    </svg>
+    <div class="fig-cap"><b>读图要点：</b>BCE 配合 sigmoid/softmax 梯度等于 p−y，干净不消失；MSE 在分类上会梯度消失。回归用 MSE、分类用交叉熵。</div>
+  </div>
+
+  <div class="note">
+    <b>阶段衔接：</b>梯度下降（上一期）是发动机，交叉熵就是它要烧的燃料——分类模型的损失函数。下一期「张量基础」讲清楚这些概率、梯度在工程里到底以什么形状的数据结构流动。
+  </div>
+
+</div>
+</body>
+</html>
