@@ -61,24 +61,36 @@
   #ovbar button:hover{background:rgba(255,255,255,.28);}
   #ovbody{flex:1;overflow:hidden;background:#fff;}
   #ovbody iframe{width:100%;height:100%;border:0;display:block;}
+.bar-home{display:flex;align-items:center;gap:8px;margin:0 0 16px;font-size:13px}
+.bar-home a{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;
+ border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}
+.bar-home a:hover{background:#EEF2FF;border-color:#C7D2FE}
+.bar-home .sep{color:#94A3B8}.bar-home .cur{color:#64748B}
+.foot-back{display:flex;justify-content:center;margin:26px 0 0}
+.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;
+ background:#fff;border:1px solid #C7D2FE;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}
+.foot-back a:hover{background:#EEF2FF}
   @media(max-width:640px){.lesson-date{display:none;} th:nth-child(3){display:none;}}
 </style>
 </head>
 <body>
 <div class="container">
 
+  <div class="bar-home"><a href="https://leebha.com/index.html">← 返回首页</a>
+    <span class="sep">/</span><span class="cur">算法学习专栏 · 总课表</span></div>
+
   <div class="header">
     <h1>📚 算法学习专栏 · 总课表</h1>
     <p>每天凌晨 2:00 推送一期 ｜ 九阶段共 102 期：统计与 ML 基础 → 图机器学习 → 因果推断与因果机器学习 → 深度学习与 Transformer → 表格模型 → 模糊与不确定性 → 优化运筹决策 → 概率与不确定性学习 → 时空与跨尺度表示<br>
-       本文件为自包含本体：已推送的 61 期图解全部内嵌，双击即看，不依赖任何外部链接。</p>
+       本文件为自包含本体：已推送的 62 期图解全部内嵌，双击即看，不依赖任何外部链接。</p>
     <div class="stats">
-      <div class="stat"><div class="num">61</div><div class="label">已完成</div></div>
-      <div class="stat"><div class="num">41</div><div class="label">计划中</div></div>
+      <div class="stat"><div class="num">62</div><div class="label">已完成</div></div>
+      <div class="stat"><div class="num">40</div><div class="label">计划中</div></div>
       <div class="stat"><div class="num">102</div><div class="label">总期数</div></div>
-      <div class="stat"><div class="num">60%</div><div class="label">完成度</div></div>
-      <div class="stat"><div class="num">61</div><div class="label">内嵌图解</div></div>
+      <div class="stat"><div class="num">61%</div><div class="label">完成度</div></div>
+      <div class="stat"><div class="num">62</div><div class="label">内嵌图解</div></div>
     </div>
-    <div class="progress-bar"><div class="progress-fill" style="width:60%"></div></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:61%"></div></div>
   </div>
 
   <div class="hint">
@@ -217,7 +229,7 @@
 
   <div class="phase" id="phF">
     <div class="phase-title">阶段 F：模糊与不确定性 <span class="rng">第56–65期</span>
-      <span class="badge badge-active">进行中 6/10</span>
+      <span class="badge badge-active">进行中 7/10</span>
     </div>
     <table>
       <thead><tr><th>期数</th><th>主题</th><th>推送日期</th><th>图解</th><th>状态</th></tr></thead>
@@ -228,8 +240,8 @@
         <tr><td class="lesson-num">59</td><td>模糊规则系统：Mamdani 与 TSK</td><td class="lesson-date">2026-12-03</td><td><button type="button" class="btn-link" data-inline="59" data-title="第59期 模糊规则系统：Mamdani 与 TSK">查看图解</button></td><td class="status"><span class="tag tag-done">已完成</span></td></tr>
         <tr><td class="lesson-num">60</td><td>ANFIS 自适应神经模糊推理系统</td><td class="lesson-date">2026-12-05</td><td><button type="button" class="btn-link" data-inline="60" data-title="第60期 ANFIS 自适应神经模糊推理系统">查看图解</button></td><td class="status"><span class="tag tag-done">已完成</span></td></tr>
         <tr><td class="lesson-num">61</td><td>模糊性 vs 概率 vs 贝叶斯不确定性（含门店模糊规则落地）</td><td class="lesson-date">2026-12-06</td><td><button type="button" class="btn-link" data-inline="61" data-title="第61期 模糊性 vs 概率 vs 贝叶斯不确定性（含门店模糊规则落地）">查看图解</button></td><td class="status"><span class="tag tag-done">已完成</span></td></tr>
-        <tr><td class="lesson-num">62</td><td>TSK 模糊系统的深度化训练（选修）</td><td class="lesson-date">—</td><td><span class="no-link">待生成</span></td><td class="status"><span class="tag tag-next">下期</span></td></tr>
-        <tr><td class="lesson-num">63</td><td>模糊神经网络与可解释性（选修）</td><td class="lesson-date">—</td><td><span class="no-link">待生成</span></td><td class="status"><span class="tag tag-future">计划中</span></td></tr>
+        <tr><td class="lesson-num">62</td><td>TSK 模糊系统的深度化训练（选修）</td><td class="lesson-date">2026-12-07</td><td><button type="button" class="btn-link" data-inline="62" data-title="第62期 TSK 模糊系统的深度化训练（选修）">查看图解</button></td><td class="status"><span class="tag tag-done">已完成</span></td></tr>
+        <tr><td class="lesson-num">63</td><td>模糊神经网络与可解释性（选修）</td><td class="lesson-date">—</td><td><span class="no-link">待生成</span></td><td class="status"><span class="tag tag-next">下期</span></td></tr>
         <tr><td class="lesson-num">64</td><td>模糊测度与模糊积分 Choquet（选修）</td><td class="lesson-date">—</td><td><span class="no-link">待生成</span></td><td class="status"><span class="tag tag-future">计划中</span></td></tr>
         <tr><td class="lesson-num">65</td><td>二型模糊与混合不确定性（选修）</td><td class="lesson-date">—</td><td><span class="no-link">待生成</span></td><td class="status"><span class="tag tag-future">计划中</span></td></tr>
       </tbody>
@@ -302,6 +314,7 @@
   <div class="footer">
     算法学习专栏推送 · 每天凌晨 2:00 更新 · 配套 C4 Model 分层技术图解 · 九阶段共 102 期
   </div>
+  <div class="foot-back"><a href="https://leebha.com/index.html">← 返回门户首页</a></div>
 </div>
 
 <div id="ov">
@@ -326,7 +339,8 @@
     curTitle = title + ' · C4 技术图解';
     titleEl.textContent = curTitle;
     frame.removeAttribute('src');
-    frame.srcdoc = src.textContent;
+    // 浮层阅读态隐藏图内「返回首页」，避免与「关闭」混淆
+    frame.srcdoc = '<style>.backbar,.foot-back{display:none!important}</style>' + src.textContent;
     ov.classList.add('open');
     document.body.style.overflow = 'hidden';
   }
@@ -403,7 +417,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>线性回归 · C4 分层技术图解</h1>
     <p>依据 Gauss-Markov 与最小二乘框架整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -530,7 +545,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f2"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -580,7 +595,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>逻辑回归 · C4 分层技术图解</h1>
     <p>依据广义线性模型（GLM）与最大似然估计框架整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -701,7 +717,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f3"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -751,7 +767,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>Lasso & Ridge 正则化 · C4 分层技术图解</h1>
     <p>依据 Tibshirani (1996) Lasso 与 Hoerl-Kennard Ridge 原始文献整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -861,7 +878,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f4"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -911,7 +928,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>特征编码 · C4 分层技术图解</h1>
     <p>依据目标编码泄漏与折内编码（CatBoost 有序目标统计）实践整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -1033,7 +1051,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f5"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -1083,7 +1101,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>决策树 · C4 分层技术图解</h1>
     <p>依据 CART（Breiman 等, 1984）与 C4.5 分裂准则整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -1197,7 +1216,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f6"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -1247,7 +1266,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>随机森林 · C4 分层技术图解</h1>
     <p>依据 Breiman (2001) Random Forests 原始论文整理。四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景。</p></div>
   <div class="fig">
@@ -1363,7 +1383,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f7"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -1425,7 +1445,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>GBDT 梯度提升树 · C4 分层技术图解</h1>
@@ -1791,7 +1812,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f8"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -1853,7 +1874,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>XGBoost 极致梯度提升 · C4 分层技术图解</h1>
@@ -2189,7 +2211,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f9"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -2251,7 +2273,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>LightGBM 轻量梯度提升 · C4 分层技术图解</h1>
@@ -2561,7 +2584,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f10"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -2623,7 +2646,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>模型评估指标 · 技术图解（MAE / MSE / AUC / LogLoss / Calibration）</h1>
@@ -2865,7 +2889,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f11"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -2927,7 +2951,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>图基础 · 技术图解（节点 / 边 / 子图 / Motif）</h1>
@@ -3250,7 +3275,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f12"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -3312,7 +3337,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>DeepWalk · C4 分层技术图解</h1>
@@ -3607,7 +3633,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f13"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -3669,7 +3695,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>Node2Vec · C4 分层技术图解</h1>
@@ -3987,7 +4014,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f14"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -4048,7 +4075,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>谱图理论基础 · C4 分层技术图解</h1>
@@ -4335,7 +4363,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f15"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -4396,7 +4424,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>GCN 图卷积网络 · C4 分层技术图解</h1>
@@ -4677,7 +4706,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f16"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -4738,7 +4767,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>GAT 图注意力网络 · C4 分层技术图解</h1>
@@ -4991,7 +5021,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f17"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -5052,7 +5082,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>邻域传播 Neighborhood Propagation · C4 分层技术图解</h1>
@@ -5290,7 +5321,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f18"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -5351,7 +5382,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>链路预测 Link Prediction · C4 分层技术图解</h1>
@@ -5611,7 +5643,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f19"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -5672,7 +5704,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>超图 &amp; 超边基础 · C4 分层技术图解</h1>
@@ -5916,7 +5949,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f20"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -5977,7 +6010,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>图 Embedding 业务落地要点 · C4 分层技术图解</h1>
@@ -6222,7 +6256,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f21"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -6283,7 +6317,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>RCT 随机对照试验 · C4 分层技术图解</h1>
@@ -6515,7 +6550,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f22"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -6576,7 +6611,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>DID 双重差分法 · C4 分层技术图解</h1>
@@ -6799,7 +6835,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f23"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -6860,7 +6896,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>PSM 倾向得分匹配 · C4 分层技术图解</h1>
@@ -7090,7 +7127,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f24"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -7151,7 +7188,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>IV 工具变量 · C4 分层技术图解</h1>
@@ -7402,7 +7440,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f25"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -7463,7 +7501,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>IPW 逆概率加权 · C4 分层技术图解</h1>
@@ -7694,7 +7733,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f26"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -7755,7 +7794,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>因果森林 & Uplift · C4 分层技术图解</h1>
@@ -7998,7 +8038,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f27"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -8059,7 +8099,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>梯度下降 · C4 分层技术图解</h1>
@@ -8317,7 +8358,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f28"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -8378,7 +8419,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>交叉熵损失 · C4 分层技术图解</h1>
@@ -8628,7 +8670,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f29"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -8689,7 +8731,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>张量基础 · C4 分层技术图解</h1>
@@ -8962,7 +9005,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f30"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -9023,7 +9066,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>矩阵分解 MF · C4 分层技术图解</h1>
@@ -9312,7 +9356,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f31"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -9371,7 +9415,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>激活函数 ReLU / GELU / SiLU · C4 分层技术图解</h1>
@@ -9677,7 +9722,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f32"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -9736,7 +9781,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>前馈神经网络 MLP 与万能近似 · C4 分层技术图解</h1>
@@ -10004,7 +10050,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f33"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -10063,7 +10109,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>反向传播 Backprop 与链式法则 · C4 分层技术图解</h1>
@@ -10334,7 +10381,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f34"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -10393,7 +10440,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>批归一化 BatchNorm 与 LayerNorm · C4 分层技术图解</h1>
@@ -10615,7 +10663,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f35"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -10674,7 +10722,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>优化器进阶 Momentum / Adam / AdamW · C4 分层技术图解</h1>
@@ -10902,7 +10951,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f36"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -10961,7 +11010,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>正则化进阶 Dropout / Weight Decay / EarlyStopping · C4 分层技术图解</h1>
@@ -11182,7 +11232,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f37"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -11241,7 +11291,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>卷积神经网络 CNN 直觉 · C4 分层技术图解</h1>
@@ -11479,7 +11530,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f38"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -11538,7 +11589,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>循环神经网络 RNN / LSTM · C4 分层技术图解</h1>
@@ -11772,7 +11824,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f39"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -11831,7 +11883,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>注意力机制 Attention 与 seq2seq · C4 分层技术图解</h1>
@@ -12070,7 +12123,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f40"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -12129,7 +12182,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>自注意力 Self-Attention · C4 分层技术图解</h1>
@@ -12358,7 +12412,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f41"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -12417,7 +12471,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>Transformer Encoder 架构 · C4 分层技术图解</h1>
@@ -12646,7 +12701,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f42"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -12705,7 +12760,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>位置编码 Positional Encoding · C4 分层技术图解</h1>
@@ -12926,7 +12982,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f43"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -12985,7 +13041,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>预训练与微调 Pretrain-Finetune · C4 分层技术图解</h1>
@@ -13209,7 +13266,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f44"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -13268,7 +13325,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>LoRA 与参数高效微调 PEFT · C4 分层技术图解</h1>
@@ -13485,7 +13543,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f45"><!DOCTYPE html>
 <html lang="zh-CN">
@@ -13545,7 +13603,8 @@
 <!-- /RWD-MOBILE-INJECT -->
 </head>
 <body>
-<div class="page">
+
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
 
   <div class="doc-head">
     <h1>对比学习 Contrastive Learning / SimCLR · C4 分层技术图解</h1>
@@ -13800,7 +13859,7 @@
 
 </div>
 </body>
-</html>
+</html><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </script>
 <script type="text/html" id="f46"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -13850,7 +13909,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>表格数据的特殊性 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
   <div class="fig">
@@ -14004,7 +14064,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f47"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -14054,7 +14114,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>GBDT 与表格基础模型的边界 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
   <div class="fig">
@@ -14226,7 +14287,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f48"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -14276,7 +14337,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>TabPFN 原理 v1 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。</p></div>
   <div class="fig">
@@ -14451,7 +14513,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f49"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -14501,7 +14563,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>TabPFN v2 架构 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Hollmann et al., Nature 637, 319-326 (2025)。</p></div>
   <div class="fig">
@@ -14690,7 +14753,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f50"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -14740,7 +14803,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>TabPFN v2 机制与扩展 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。机制与扩展口径：Ye, Liu, Chao, A Closer Look at TabPFN v2, NeurIPS 2025（arXiv 2502.17361）。</p></div>
   <div class="fig">
@@ -14919,7 +14983,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f51"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -14969,7 +15033,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>TabNet · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Arik & Pfister, TabNet: Attentive Interpretable Tabular Learning, AAAI 2021（arXiv 1908.07442）。</p></div>
   <div class="fig">
@@ -15141,7 +15206,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f52"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -15191,7 +15256,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>FT-Transformer 与 SAINT · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Gorishniy 等，Revisiting Deep Learning Models for Tabular Data，NeurIPS 2021（arXiv 2106.11959）；Somepalli 等，SAINT，arXiv 2106.01342。</p></div>
   <div class="fig">
@@ -15377,7 +15443,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f53"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -15427,7 +15493,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>NODE 与 soft binning · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。论文口径：Popov 等，Neural Oblivious Decision Ensembles，ICLR 2020（arXiv 1909.06312）；Yang 等，Deep Neural Decision Trees，ICML WHI 2018（arXiv 1806.06988）。</p></div>
   <div class="fig">
@@ -15600,7 +15667,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f54"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -15650,7 +15717,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>表格模型选型与验证 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。基准口径：Grinsztajn 等，NeurIPS 2022（45 数据集，arXiv 2207.08815）；McElfresh 等，NeurIPS 2023（176 数据集，arXiv 2305.02997）；Shwartz-Ziv 与 Armon，Information Fusion 2022（11 数据集，arXiv 2106.03253）。</p></div>
   <div class="fig">
@@ -15823,7 +15891,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f55"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -15873,7 +15941,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>落地：门店小样本转化率预测的模型选型 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：门店数、行数与 ICC 均为示意数值，用于说明计算方式，非实测结论；方法依据 Grinsztajn 等 NeurIPS 2022、McElfresh 等 NeurIPS 2023、Hollmann 等（TabPFN v2）2025。</p></div>
   <div class="fig">
@@ -16034,7 +16103,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f56"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -16084,7 +16153,8 @@
 </style>
 
 <!-- /RWD-MOBILE-INJECT -->
-</head><body><div class="page">
+</head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>模糊集与隶属度：业务指标为何边界不清晰 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店区位与转化率预测场景（商圈店 / 社区店 / 写字楼店的混合点位）。口径声明：文中隶属度均为示意数值，用于说明表达方式；隶属度不是概率，不能直接读作「属于某类的可能性」。</p></div>
   <div class="fig">
@@ -16245,7 +16315,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f57"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -16289,7 +16359,8 @@
     .fig-svg{width:1160px;max-width:none;height:auto;}
     .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
   }
-</style></head><body><div class="page">
+</style></head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>模糊运算与模糊逻辑：t-norm / t-conorm · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：隶属度与运算结果均为示意数值，用于说明表达方式；隶属度不是概率，t-norm / t-conorm 给出的是程度交并，不满足概率事件的可加性。</p></div>
   <div class="fig">
@@ -16446,7 +16517,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f58"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -16490,7 +16561,8 @@
     .fig-svg{width:1160px;max-width:none;height:auto;}
     .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
   }
-</style></head><body><div class="page">
+</style></head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>模糊 C 均值 FCM 聚类 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：隶属度刻画门店对各簇的归属程度，加总为 1；它不是概率预测，也不代表成交事件的发生频率。</p></div>
   <div class="fig">
@@ -16643,7 +16715,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f59"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -16687,7 +16759,8 @@
     .fig-svg{width:1160px;max-width:none;height:auto;}
     .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
   }
-</style></head><body><div class="page">
+</style></head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>模糊规则系统：Mamdani 与 TSK · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：规则强度是前件条件的满足程度，不是事件发生概率；结论分档与优先级分均为示意数值。</p></div>
   <div class="fig">
@@ -16840,7 +16913,7 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f60"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -16884,7 +16957,8 @@
     .fig-svg{width:1160px;max-width:none;height:auto;}
     .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
   }
-</style></head><body><div class="page">
+</style></head><body>
+<div class="page"><style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="doc-head"><h1>ANFIS 自适应神经模糊推理系统 · C4 分层技术图解</h1>
     <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：ANFIS 输出是规则加权的连续分值，不是成交概率；隶属函数与后件系数由样本拟合，规则条数随输入语言值组合增长，小样本需防过拟合。</p></div>
   <div class="fig">
@@ -17035,12 +17109,12 @@
     </svg>
     <div class="fig-cap"></div>
   </div>
-</div></body></html>
+<style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div></div></body></html>
 </script>
 <script type="text/html" id="f61"><!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>模糊性 vs 概率 vs 贝叶斯不确定性 · C4 分层技术图解</title>
+<title>||TITLE|| · C4 分层技术图解</title>
 <style>
   :root{
     --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
@@ -17079,10 +17153,8 @@
     .fig-svg{width:1160px;max-width:none;height:auto;}
     .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
   }
-</style></head><body><div class="page">
-  <div class="doc-head"><h1>模糊性 vs 概率 vs 贝叶斯不确定性 · C4 分层技术图解</h1>
-    <p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：三者的度量对象不同——模糊性刻画「概念边界的渐变程度」，概率刻画「事件发生的可能性」，贝叶斯刻画「参数未知时的后验分布」。隶属度 0.7 与概率 0.7 不是同一个量，不可直接互换。</p></div>
-  <div class="fig">
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>模糊性 vs 概率 vs 贝叶斯不确定性 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：三者的度量对象不同——模糊性刻画「概念边界的渐变程度」，概率刻画「事件发生的可能性」，贝叶斯刻画「参数未知时的后验分布」。隶属度 0.7 与概率 0.7 不是同一个量，不可直接互换。</p></div>  <div class="fig">
     <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：指标 → 问题类型判别 → 数学对象 → 输出语义</span>
       <span class="fig-q">核心问题：<b>同一个业务指标，凭什么判定该用模糊、概率还是贝叶斯</b></span></div>
     <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
@@ -17099,14 +17171,12 @@
 <text x="326" y="118" font-size="13" fill="#1E293B">问「有多接近某个概念」→ 模糊</text>
 <text x="326" y="143" font-size="13" fill="#1E293B">问「这件事会不会发生」→ 概率</text>
 <text x="326" y="168" font-size="13" fill="#1E293B">问「这个参数究竟是多少」→ 贝叶斯</text>
-<text x="326" y="193" font-size="13" fill="#1E293B">判别错误会让后续度量全部错位</text><line x1="592" y1="155" x2="618" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="620" y="55" width="280" height="200" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="326" y="193" font-size="13" fill="#1E293B">判别错误会让后续度量全部错位</text><line x1="592" y1="155" x2="618" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="620" y="55" width="280" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
 <text x="636" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 对应数学对象</text>
-<text x="636" y="117" font-size="12" fill="#1E293B">模糊：隶属函数 μ_A(x) 取值 0~</text>
-<text x="636" y="140" font-size="12" fill="#1E293B">1</text>
-<text x="636" y="163" font-size="12" fill="#1E293B">概率：测度 P(E)，各事件概率求和为 </text>
-<text x="636" y="186" font-size="12" fill="#1E293B">1</text>
-<text x="636" y="209" font-size="12" fill="#1E293B">贝叶斯：由先验与似然更新出后验分布</text>
-<text x="636" y="232" font-size="12" fill="#1E293B">三者公理不同，不可混算</text><line x1="902" y1="155" x2="928" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="930" y="55" width="320" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="636" y="118" font-size="13" fill="#1E293B">模糊：隶属函数值域 0 到 1</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">概率：测度 P(E)，总和归一为 1</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">贝叶斯：由先验与似然更新出后验分布</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">三者公理不同，不可混算</text><line x1="902" y1="155" x2="928" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="930" y="55" width="320" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
 <text x="946" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 业务输出语义</text>
 <text x="946" y="118" font-size="13" fill="#1E293B">模糊 ⇒ 等级分 / 改造优先级</text>
 <text x="946" y="143" font-size="13" fill="#1E293B">概率 ⇒ 校准后的成交概率</text>
@@ -17207,7 +17277,7 @@
         <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
 <rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
 <text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">公理差异：三套体系的地基</text>
-<text x="46" y="118" font-size="13" fill="#1E293B">模糊：隶属度映射到 0~1，互补律与可加性均不要求成立</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">模糊：隶属度映射到 0 到 1 区间，互补律与可加性均不要求成立</text>
 <text x="46" y="143" font-size="13" fill="#1E293B">概率：Kolmogorov 公理，P(Ω)=1，互斥事件可加，互补事件和为 1</text>
 <text x="46" y="168" font-size="13" fill="#1E293B">贝叶斯：在概率公理之上引入参数先验，后验经归一化后仍是概率测度</text>
 <text x="46" y="193" font-size="13" fill="#1E293B">推论：模糊结论不能参与概率运算；贝叶斯区间不是模糊区间</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
@@ -17234,6 +17304,196 @@
 <text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 62 期——TSK 模糊系统的深度化训练（选修）</text>
     </svg>
     <div class="fig-cap"></div>
+  </div><style>.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
+</script>
+<script type="text/html" id="f62"><!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TSK 模糊系统的深度化训练 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>TSK 模糊系统的深度化训练 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：TSK 规则后件是关于输入的线性子模型，整套系统可当作一层可学习网络端到端训练；它输出的是加权线性组合，不等于校准概率。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：特征 → 模糊化 → 规则触发 → 后件线性 → 加权汇总</span>
+      <span class="fig-q">核心问题：<b>一条门店样本如何穿过 TSK 规则链，参数又怎样被训练更新</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 输入特征</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">客流饱满度</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">配套成熟度</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">陈列达标度</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">区位与业态标签</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">刻画单店当前状态</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 模糊化</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">隶属函数对各语言值打分</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">中心与宽度可训练</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">输出 0 到 1 隶属度</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 规则触发</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">每条规则取前件隶属度</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">相乘得触发强度</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">强度高表示规则更适用</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 后件线性</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">规则内局部子模型</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">f_j 为输入的线性组合</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">刻画一类门店关系</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 加权汇总</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">按归一化强度加权</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">得到转化率预测值</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">可追溯到具体规则</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">训练回路：参数不是固定的，而是随样本更新</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">前件参数：隶属函数的中心与宽度，沿误差梯度调整，使模糊边界更贴合门店样本分布</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">后件参数：每条规则的线性系数与截距，固定前件后可由最小二乘闭式求解</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">规则权重：由触发强度自动决定，无需人工赋权；样本分层清晰的规则自然获得更高权重</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">深度化的含义：把隶属参数、后件系数、规则堆叠全部纳入可训练链路，同时保留规则可复核性</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：为什么用 TSK 做门店转化率分层建模</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">不同区位、业态的门店，转化率与客流、配套、陈列之间的关系并不相同；TSK 用每条规则对应一类子群体的局部线性关系</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">例如商圈精品店与社区快取店分别落在不同规则上，各自的斜率与截距不同，比一条全局线性模型更贴近经营现实</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">输出可解释：预测值由哪几条规则、各贡献多少，可直接列出，便于运营复核空间改造与陈列调整的影响方向</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">与第 60 期 ANFIS 的关系：ANFIS 是 TSK 的神经网络化实现，五层结构对应模糊化、规则、归一化、后件、汇总；本期聚焦 TSK 本体与训练机制</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界提示：TSK 分值是回归预测值，不具备概率语义；需要对外承诺成交概率时，仍须经过独立校准</text>
+    </svg>
+    <div class="fig-cap"></div>
   </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：五层可学习结构与参数分区</span>
+      <span class="fig-q">核心问题：<b>每层各自负责什么，哪些参数走梯度、哪些走最小二乘</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块一：模糊化层</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">对象：把连续特征映射到各语言值的隶属度</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">工具：高斯或三角隶属函数，参数为中心 c、宽度 σ</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">可微：隶属函数对参数可导，支持沿梯度更新</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">输出：每个特征在每个语言值上的 0 到 1 隶属度</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：规则层</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">对象：m 条模糊规则，每条对应一类门店子群体</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">触发强度：前件各隶属度相乘，或取模糊取小运算</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">规则由特征与语言值组合生成，可人工约束或数据归纳</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">强度衡量该规则对当前样本的适用程度</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块三：归一化层</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">目的：把规则强度转换为可加权的相对权重</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">计算：归一化权重等于本规则强度除以全部规则强度之和</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">性质：所有权重非负且相加为 1，天然形成软分配</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">样本只与少数规则相近时，权重集中在这几条规则上</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#0F766E">模块四：后件线性层</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">对象：每条规则的局部线性子模型，输出 f_j(x)</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">结构：特征乘以规则系数，再加规则截距项</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">与常值后件的区别：后件随输入变化，刻画子群体内的趋势</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">系数符号可解释：正号表示该特征对该类门店转化率为正向</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：汇总层与参数分区</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">汇总：输出等于各规则子模型按归一化权重的加权和；整条链路可微，误差可反传</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">前件参数分区：隶属函数中心、宽度，用梯度下降或交替优化更新</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">后件参数分区：线性系数与截距，固定前件后用最小二乘求闭式解，收敛快且稳定</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">深度化路径：堆叠多层规则、引入特征提升空间、对系数加正则；代价是规则可读性逐步下降</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一条门店样本的完整数值链路</span>
+      <span class="fig-q">核心问题：<b>隶属打分、触发强度、后件输出到加权汇总，逐个数怎么来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：样本与隶属打分</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">样例：某商圈标准店，客流、配套、陈列三项特征</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">模糊化后进入三条规则，对应三类典型门店子群体</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">隶属度由可训练隶属函数给出，随版本留档</text><rect x="650" y="55" width="600" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：触发强度</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">规则一强度 0.42，规则二强度 0.35，规则三强度 0.23</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">三者相加为 1.00，此例无需二次归一</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">强度分布说明该店同时接近两类典型门店</text><rect x="30" y="295" width="600" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算三：后件子模型</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">规则一 f1 = 0.51，规则二 f2 = 0.46，规则三 f3 = 0.58</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">子模型为输入的线性组合，此处取已算出的规则输出</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">三条规则代表不同区位业态下的局部转化率趋势</text><rect x="650" y="295" width="600" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算四：加权汇总</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">预测值 = 0.42×0.51 + 0.35×0.46 + 0.23×0.58</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">计算结果约 0.509，即该店转化率预测约 50.9%</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">可逐条列出各规则贡献：0.214 / 0.161 / 0.133</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">数值对照：TSK 与常值模糊规则的差别</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">常值规则：规则后件是一个固定等级或常数，输出只是规则等级的加权平均，不反映输入变化</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">TSK 规则：后件是输入的线性函数，同一类门店内客流、陈列改善多少，转化率随之变动多少，都由系数表达</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">加权方式相同：都按触发强度软分配；差别在后件能否随输入变化、能否做局部趋势外推</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">复核口径：上线前应能拆开每条规则的子模型系数，确认其方向与经营常识一致</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式链路、混合学习、深度化路径与落地禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">公式机制：TSK 规则与输出式</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">规则 R_j：IF 各特征属于对应语言值，THEN f_j = p_j·x + r_j</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">输出：预测值等于归一化权重乘以各 f_j 再求和</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">链路可微：隶属度、强度、权重、后件、汇总逐段可导</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">可微是端到端训练与深度化堆叠的前提</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">混合学习：两类参数交替更新</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">后件：前件固定时，线性系数与截距由最小二乘闭式求解</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">前件：后件固定时，隶属中心与宽度沿误差梯度调整</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">交替迭代：一轮解后件、一轮调前件，直到误差收敛</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">相比纯梯度下降，混合学习在小样本上更稳、收敛更快</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">深度化路径与约束</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">堆叠多层规则：浅层规则组合出深层概念，再进入后件</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">隶属函数可微化：用可导形式替代硬边界，支持反传</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">正则约束：系数稀疏化、强度平滑，抑制小样本过拟合</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">代价：规则层数越深，单条规则的业务可读性越弱</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#0F766E">落地边界：门店场景适配范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：分层转化率建模、空间改造与陈列调整的可解释预测</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：需要把预测拆解到规则、供运营逐条复核的场景</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：新业态新片区样本少时，先正则再加深规则层</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：纯黑箱精度优先、规则无需复核的大规模回归</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">规则数按特征组合暴力生成、不做裁剪：规则冗余且样本被摊薄，权重与系数都不稳</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">把 TSK 加权分值直接当成交概率：输出是回归值，缺概率校准，区间与可加性均不成立</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">深度化堆叠后放弃规则复核：无法确认系数方向是否符合经营常识，错误会被深层放大</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">小样本不加强约束就训练：后件系数极易过拟合局部噪声，上线后跨片区偏差明显</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 63 期——模糊神经网络与可解释性（选修）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
 </div></body></html>
 </script>

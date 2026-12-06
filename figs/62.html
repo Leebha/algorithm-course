@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TSK 模糊系统的深度化训练 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>TSK 模糊系统的深度化训练 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率预测场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：TSK 规则后件是关于输入的线性子模型，整套系统可当作一层可学习网络端到端训练；它输出的是加权线性组合，不等于校准概率。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：特征 → 模糊化 → 规则触发 → 后件线性 → 加权汇总</span>
+      <span class="fig-q">核心问题：<b>一条门店样本如何穿过 TSK 规则链，参数又怎样被训练更新</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 输入特征</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">客流饱满度</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">配套成熟度</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">陈列达标度</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">区位与业态标签</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">刻画单店当前状态</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="141" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 模糊化</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">隶属函数对各语言值打分</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">中心与宽度可训练</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">输出 0 到 1 隶属度</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 规则触发</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">每条规则取前件隶属度</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">相乘得触发强度</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">强度高表示规则更适用</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 后件线性</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">规则内局部子模型</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">f_j 为输入的线性组合</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">刻画一类门店关系</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 加权汇总</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">按归一化强度加权</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">得到转化率预测值</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">可追溯到具体规则</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">训练回路：参数不是固定的，而是随样本更新</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">前件参数：隶属函数的中心与宽度，沿误差梯度调整，使模糊边界更贴合门店样本分布</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">后件参数：每条规则的线性系数与截距，固定前件后可由最小二乘闭式求解</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">规则权重：由触发强度自动决定，无需人工赋权；样本分层清晰的规则自然获得更高权重</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">深度化的含义：把隶属参数、后件系数、规则堆叠全部纳入可训练链路，同时保留规则可复核性</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：为什么用 TSK 做门店转化率分层建模</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">不同区位、业态的门店，转化率与客流、配套、陈列之间的关系并不相同；TSK 用每条规则对应一类子群体的局部线性关系</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">例如商圈精品店与社区快取店分别落在不同规则上，各自的斜率与截距不同，比一条全局线性模型更贴近经营现实</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">输出可解释：预测值由哪几条规则、各贡献多少，可直接列出，便于运营复核空间改造与陈列调整的影响方向</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">与第 60 期 ANFIS 的关系：ANFIS 是 TSK 的神经网络化实现，五层结构对应模糊化、规则、归一化、后件、汇总；本期聚焦 TSK 本体与训练机制</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界提示：TSK 分值是回归预测值，不具备概率语义；需要对外承诺成交概率时，仍须经过独立校准</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：五层可学习结构与参数分区</span>
+      <span class="fig-q">核心问题：<b>每层各自负责什么，哪些参数走梯度、哪些走最小二乘</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块一：模糊化层</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">对象：把连续特征映射到各语言值的隶属度</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">工具：高斯或三角隶属函数，参数为中心 c、宽度 σ</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">可微：隶属函数对参数可导，支持沿梯度更新</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">输出：每个特征在每个语言值上的 0 到 1 隶属度</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：规则层</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">对象：m 条模糊规则，每条对应一类门店子群体</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">触发强度：前件各隶属度相乘，或取模糊取小运算</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">规则由特征与语言值组合生成，可人工约束或数据归纳</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">强度衡量该规则对当前样本的适用程度</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块三：归一化层</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">目的：把规则强度转换为可加权的相对权重</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">计算：归一化权重等于本规则强度除以全部规则强度之和</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">性质：所有权重非负且相加为 1，天然形成软分配</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">样本只与少数规则相近时，权重集中在这几条规则上</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#0F766E">模块四：后件线性层</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">对象：每条规则的局部线性子模型，输出 f_j(x)</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">结构：特征乘以规则系数，再加规则截距项</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">与常值后件的区别：后件随输入变化，刻画子群体内的趋势</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">系数符号可解释：正号表示该特征对该类门店转化率为正向</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：汇总层与参数分区</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">汇总：输出等于各规则子模型按归一化权重的加权和；整条链路可微，误差可反传</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">前件参数分区：隶属函数中心、宽度，用梯度下降或交替优化更新</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">后件参数分区：线性系数与截距，固定前件后用最小二乘求闭式解，收敛快且稳定</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">深度化路径：堆叠多层规则、引入特征提升空间、对系数加正则；代价是规则可读性逐步下降</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一条门店样本的完整数值链路</span>
+      <span class="fig-q">核心问题：<b>隶属打分、触发强度、后件输出到加权汇总，逐个数怎么来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="141" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：样本与隶属打分</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">样例：某商圈标准店，客流、配套、陈列三项特征</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">模糊化后进入三条规则，对应三类典型门店子群体</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">隶属度由可训练隶属函数给出，随版本留档</text><rect x="650" y="55" width="600" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：触发强度</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">规则一强度 0.42，规则二强度 0.35，规则三强度 0.23</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">三者相加为 1.00，此例无需二次归一</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">强度分布说明该店同时接近两类典型门店</text><rect x="30" y="295" width="600" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算三：后件子模型</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">规则一 f1 = 0.51，规则二 f2 = 0.46，规则三 f3 = 0.58</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">子模型为输入的线性组合，此处取已算出的规则输出</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">三条规则代表不同区位业态下的局部转化率趋势</text><rect x="650" y="295" width="600" height="141" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算四：加权汇总</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">预测值 = 0.42×0.51 + 0.35×0.46 + 0.23×0.58</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">计算结果约 0.509，即该店转化率预测约 50.9%</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">可逐条列出各规则贡献：0.214 / 0.161 / 0.133</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">数值对照：TSK 与常值模糊规则的差别</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">常值规则：规则后件是一个固定等级或常数，输出只是规则等级的加权平均，不反映输入变化</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">TSK 规则：后件是输入的线性函数，同一类门店内客流、陈列改善多少，转化率随之变动多少，都由系数表达</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">加权方式相同：都按触发强度软分配；差别在后件能否随输入变化、能否做局部趋势外推</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">复核口径：上线前应能拆开每条规则的子模型系数，确认其方向与经营常识一致</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>公式链路、混合学习、深度化路径与落地禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">公式机制：TSK 规则与输出式</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">规则 R_j：IF 各特征属于对应语言值，THEN f_j = p_j·x + r_j</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">输出：预测值等于归一化权重乘以各 f_j 再求和</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">链路可微：隶属度、强度、权重、后件、汇总逐段可导</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">可微是端到端训练与深度化堆叠的前提</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">混合学习：两类参数交替更新</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">后件：前件固定时，线性系数与截距由最小二乘闭式求解</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">前件：后件固定时，隶属中心与宽度沿误差梯度调整</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">交替迭代：一轮解后件、一轮调前件，直到误差收敛</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">相比纯梯度下降，混合学习在小样本上更稳、收敛更快</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">深度化路径与约束</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">堆叠多层规则：浅层规则组合出深层概念，再进入后件</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">隶属函数可微化：用可导形式替代硬边界，支持反传</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">正则约束：系数稀疏化、强度平滑，抑制小样本过拟合</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">代价：规则层数越深，单条规则的业务可读性越弱</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#0F766E">落地边界：门店场景适配范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：分层转化率建模、空间改造与陈列调整的可解释预测</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：需要把预测拆解到规则、供运营逐条复核的场景</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：新业态新片区样本少时，先正则再加深规则层</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：纯黑箱精度优先、规则无需复核的大规模回归</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">规则数按特征组合暴力生成、不做裁剪：规则冗余且样本被摊薄，权重与系数都不稳</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">把 TSK 加权分值直接当成交概率：输出是回归值，缺概率校准，区间与可加性均不成立</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">深度化堆叠后放弃规则复核：无法确认系数方向是否符合经营常识，错误会被深层放大</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">小样本不加强约束就训练：后件系数极易过拟合局部噪声，上线后跨片区偏差明显</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 63 期——模糊神经网络与可解释性（选修）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

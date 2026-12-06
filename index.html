@@ -50,6 +50,15 @@ h2.sec:before{content:"";width:4px;height:18px;border-radius:2px;background:#1D4
 .it.soon{color:#94A3B8;background:#F8FAFC;border-style:dashed;cursor:default}
 .note{margin-top:34px;font-size:12.5px;color:#64748B;line-height:1.9;
   border-top:1px solid #E2E8F0;padding-top:18px}
+.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px}
+.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;
+  border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}
+.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}
+.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}
+.foot-back{display:flex;justify-content:center;margin-top:34px}
+.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;
+  background:#fff;border:1px solid #C7D2FE;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}
+.foot-back a:hover{background:#EEF2FF}
 @media(max-width:640px){
   .hero{padding:26px 20px 22px}.hero h1{font-size:23px}
   .wrap{padding:16px 14px 48px}.card{padding:16px}
@@ -58,27 +67,29 @@ h2.sec:before{content:"";width:4px;height:18px;border-radius:2px;background:#1D4
 </head>
 <body>
 <div class="wrap">
+  <div class="backbar"><a href="https://leebha.com/index.html">← 返回首页</a>
+    <span class="sep">/</span><span class="cur">算法学习专栏</span></div>
   <div class="hero">
     <h1>算法学习专栏</h1>
     <div class="sub">九阶段 102 期体系。每期一篇五段式讲解（核心定义 / 核心思想 / 关键步骤 / 优缺点 / 适用场景），
       配 C4 四层技术图解；业务示例统一为「不同位置、不同类型门店的转化率预测」场景。</div>
     <div class="kpis">
-      <div class="kpi"><b>61/102</b><span>已推送</span></div>
-      <div class="kpi"><b>60%</b><span>完成度</span></div>
-      <div class="kpi"><b>61</b><span>图解已内嵌</span></div>
-      <div class="kpi"><b>41</b><span>待推送</span></div>
+      <div class="kpi"><b>62/102</b><span>已推送</span></div>
+      <div class="kpi"><b>61%</b><span>完成度</span></div>
+      <div class="kpi"><b>62</b><span>图解已内嵌</span></div>
+      <div class="kpi"><b>40</b><span>待推送</span></div>
     </div>
-    <div class="bar"><i style="width:60%"></i></div>
+    <div class="bar"><i style="width:61%"></i></div>
   </div>
 
   <div class="actions">
     <a class="btn btn-main" href="timetable.html">打开完整课表 →</a>
-    <a class="btn btn-ghost" href="figs/61.html">最新一期图解（第 61 期）</a>
+    <a class="btn btn-ghost" href="figs/62.html">最新一期图解（第 62 期）</a>
   </div>
 
   <div class="card">
-    <div class="card-hd"><span class="pid">最新</span><h3>第 61 期 · 模糊性 vs 概率 vs 贝叶斯不确定性（含门店模糊规则落地）</h3>
-      <span class="rng">2026-12-06</span></div>
+    <div class="card-hd"><span class="pid">最新</span><h3>第 62 期 · TSK 模糊系统的深度化训练（选修）</h3>
+      <span class="rng">2026-12-07</span></div>
   </div>
 
   <h2 class="sec">阶段总览</h2>
@@ -114,9 +125,9 @@ h2.sec:before{content:"";width:4px;height:18px;border-radius:2px;background:#1D4
       </div>
       <div class="card">
         <div class="card-hd"><span class="pid">阶段 F</span><h3>模糊与不确定性</h3>
-          <span class="rng">第56–65期</span><span class="tag t-active">进行中 6/10</span></div>
-        <div class="pbar"><i style="width:60%"></i></div>
-        <div class="items"><a class="it" href="figs/56.html" target="_blank" rel="noopener"><span class="n">56</span>模糊集与隶属度：业务指标为何边界不清晰</a><a class="it" href="figs/57.html" target="_blank" rel="noopener"><span class="n">57</span>模糊运算与模糊逻辑：t-norm / t-conorm</a><a class="it" href="figs/58.html" target="_blank" rel="noopener"><span class="n">58</span>模糊 C 均值 FCM 聚类</a><a class="it" href="figs/59.html" target="_blank" rel="noopener"><span class="n">59</span>模糊规则系统：Mamdani 与 TSK</a><a class="it" href="figs/60.html" target="_blank" rel="noopener"><span class="n">60</span>ANFIS 自适应神经模糊推理系统</a><a class="it" href="figs/61.html" target="_blank" rel="noopener"><span class="n">61</span>模糊性 vs 概率 vs 贝叶斯不确定性（含门店模糊规则落地）</a><a class="it soon" title="尚未推送"><span class="n">62</span>TSK 模糊系统的深度化训练（选修）</a><a class="it soon" title="尚未推送"><span class="n">63</span>模糊神经网络与可解释性（选修）</a><a class="it soon" title="尚未推送"><span class="n">64</span>模糊测度与模糊积分 Choquet（选修）</a><a class="it soon" title="尚未推送"><span class="n">65</span>二型模糊与混合不确定性（选修）</a></div>
+          <span class="rng">第56–65期</span><span class="tag t-active">进行中 7/10</span></div>
+        <div class="pbar"><i style="width:70%"></i></div>
+        <div class="items"><a class="it" href="figs/56.html" target="_blank" rel="noopener"><span class="n">56</span>模糊集与隶属度：业务指标为何边界不清晰</a><a class="it" href="figs/57.html" target="_blank" rel="noopener"><span class="n">57</span>模糊运算与模糊逻辑：t-norm / t-conorm</a><a class="it" href="figs/58.html" target="_blank" rel="noopener"><span class="n">58</span>模糊 C 均值 FCM 聚类</a><a class="it" href="figs/59.html" target="_blank" rel="noopener"><span class="n">59</span>模糊规则系统：Mamdani 与 TSK</a><a class="it" href="figs/60.html" target="_blank" rel="noopener"><span class="n">60</span>ANFIS 自适应神经模糊推理系统</a><a class="it" href="figs/61.html" target="_blank" rel="noopener"><span class="n">61</span>模糊性 vs 概率 vs 贝叶斯不确定性（含门店模糊规则落地）</a><a class="it" href="figs/62.html" target="_blank" rel="noopener"><span class="n">62</span>TSK 模糊系统的深度化训练（选修）</a><a class="it soon" title="尚未推送"><span class="n">63</span>模糊神经网络与可解释性（选修）</a><a class="it soon" title="尚未推送"><span class="n">64</span>模糊测度与模糊积分 Choquet（选修）</a><a class="it soon" title="尚未推送"><span class="n">65</span>二型模糊与混合不确定性（选修）</a></div>
       </div>
       <div class="card">
         <div class="card-hd"><span class="pid">阶段 G</span><h3>优化理论、运筹学与智能决策</h3>
@@ -141,6 +152,7 @@ h2.sec:before{content:"";width:4px;height:18px;border-radius:2px;background:#1D4
     图解为 16:9 自包含 HTML，点击期号直接打开单期页面；《完整课表》把全部图解内嵌在同一个文件内，
     离线或弱网也能用。课表内容随每日推送更新。
   </div>
+  <div class="foot-back"><a href="https://leebha.com/index.html">← 返回门户首页</a></div>
 </div>
 </body>
 </html>
