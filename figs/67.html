@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>线性 / 整数 / 混合整数规划建模 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>线性 / 整数 / 混合整数规划建模 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店转化率与选址决策场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：线性规划的目标与约束都是决策变量的线性式，变量连续；整数规划要求变量取整数；混合整数规划部分变量连续、部分为整数（典型为 0-1 选址变量加连续备货变量）。建模的难点是把业务规则翻译成线性不等式，而不是求解器本身。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：业务决策 → 变量 → 线性目标 → 线性约束 → 求解输出</span>
+      <span class="fig-q">核心问题：<b>开店决策如何落成代数式，LP、IP、MIP 按什么区分</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 业务决策</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">选哪些点位开店</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">配什么业态档位</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">面积与备货分配</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">开店先后顺序</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 决策变量</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">0-1 变量：选或不选</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">整数变量：家数时序</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">连续变量：面积备货</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">变量取值刻画方案</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 线性目标</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">如总净利最大化</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">或总成本最小化</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">各项贡献线性加权</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">目标值用于排序</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">④ 线性约束</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">预算与资源上限</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">数量与互斥相依</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">条件规则用大 M</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">全部写成等式不等式</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 求解与输出</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">求解器求最优或近优</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">输出选中方案清单</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">附最优间隙与解释</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">交投决与排期落地</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">模型类型判定：按变量取值分三类，求解难度随之不同</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">线性规划 LP：变量全部连续，目标约束线性，可行域为凸多边形，最优在顶点，多项式时间可解</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">整数规划 IP：变量要求取整数（含 0-1），可行域离散，一般为 NP 难，需枚举或分支定界</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">混合整数规划 MIP：0-1 选店变量加连续备货或面积变量，是门店选址最常见的形态</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">判定顺序：先看变量是否连续，再看目标约束是否线性，最后确认是否存在整数要求</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：建模到底在做什么</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">把 66 期的优化问题结构落成可求解的代数式：每个决策对应一个变量，每条规则对应一条约束</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">翻译对象：预算、商圈容量、门店密度、仓配覆盖、同期人力、互斥与依赖关系，逐条写成不等式</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">不做的事：模型不预测转化率，不估计新店净增量，这些输入仍由上游预测与因果估计给出</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">难点定位：门槛在把业务规则翻译成线性约束；翻译完成后，求解器负责找可行最优</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">复核口径：每条约束都应能指回一条真实业务规则，说不出来由的约束不应保留</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：变量、目标、约束分类、大 M 条件与求解特性</span>
+      <span class="fig-q">核心问题：<b>每类变量怎么定义，业务规则分别落成哪一种约束</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：决策变量类型</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">0-1 变量：x_i 取 1 表示选中点位开店，取 0 表示放弃</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">整数变量：开店家数、排期序号等只能取整数值的量</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">连续变量：面积、备货量、分配比例等可取区间内任意实数</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">选择依据：业务上是否允许半家店、是否允许连续取值</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：目标函数写法</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">线性目标：各选中项的单位贡献乘以变量后求和</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">最大化：总净利、总覆盖、总成交转化增量</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">最小化：总成本、总配送距离、总资源占用</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">多目标时先加权合成单目标，或进入多目标优化阶段</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：约束分类（线性）</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">资源预算：资本开支、人力、备货总额不超过上限</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">数量上限：单商圈门店数、同期开店数量封顶</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">互斥约束：两个点位不能同时开，变量之和不超过 1</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">相依覆盖：开某店依赖另一仓或另一店先行成立</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：条件规则与大 M</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">条件规则：不开某店则该店备货为 0，属于蕴含关系</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">线性化：用足够大的上界 M 把蕴含写成 y_i 不超过 M 乘 x_i</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">M 取值：取该连续变量的业务上界，过大松弛变松、求解变慢</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">其他条件：容量上限、最小起订、档位选择均可类似线性化</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：求解特性与输出</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">LP：可行域凸，最优落在顶点，求解稳定且快</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">IP/MIP：整数约束使可行域离散，求解时间随变量数增长，需报告最优间隙</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">输出：选中变量清单、各连续变量取值、目标值、约束是否被满足</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">复核：解可拆解到点位贡献与资源占用，约束逐条可追溯</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一条门店组合的建模链路与可行最优</span>
+      <span class="fig-q">核心问题：<b>变量、目标式、四条约束怎么写，最优解与排除项如何判定</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：变量与样例数据</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">样例：5 个候选点位 A 到 E，预算 50 万元，最多开 3 家</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">决策变量 xA 到 xE，取值 0 或 1</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">净利（万元）：A 28、B 22、C 35、D 18、E 30</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">开支（万元）：A 20、B 14、C 26、D 12、E 22</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：目标函数</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">最大化总净利：</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">28xA 加 22xB 加 35xC 加 18xD 加 30xE</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">每个点位贡献线性相加</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">目标值即选中组合的净利合计</text><rect x="30" y="295" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#1D4ED8">计算三：约束逐条翻译</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">预算：20xA 加 14xB 加 26xC 加 12xD 加 22xE 不超过 50</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">数量：xA 加 xB 加 xC 加 xD 加 xE 不超过 3</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">互斥：A 与 C 同商圈不同开，xA 加 xC 不超过 1</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">条件：备货 y_i 不超过 M 乘 x_i，不开店则备货为 0</text><rect x="650" y="295" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算四：可行组合与最优解</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">B 加 D 加 E：净利 70，开支 48，满足全部约束，可行最优</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">A 加 B 加 D：净利 68，开支 46，可行但目标次之</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">A 加 C 加 D：开支 58 超预算，且违反互斥，双重排除</text>
+<text x="666" y="433" font-size="13" fill="#1E293B">解可追溯：最优组合由 B、D、E 三点贡献与占用组成</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">翻译对照：业务说法 → 线性约束</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">预算不能超 50 万：开支变量之和小于等于预算上限，资源约束</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">同商圈 A、C 只能开一家：两个 0-1 变量之和小于等于 1，互斥约束</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">不开的店不备货：备货变量被开店变量与上界 M 共同压住，条件约束</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">复核口径：每条约束对应一条可指认的业务规则；若规则本身不清，应先补业务再建模</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>标准式、大 M 推导、LP 凸性与 IP 离散性、四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">标准式：LP / IP / MIP</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">记决策向量 x，目标 f(x)，约束 g(x) 与 h(x)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">LP：x 连续，f 与 g、h 均为线性式</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">IP：x 取整数，其余同为线性式</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">MIP：部分 x 连续、部分 x 为 0-1 或整数</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">大 M 条件约束推导</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">规则：x_i 为 0 时，连续量 y_i 必须为 0</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">写法：y_i 不超过 M 乘 x_i，M 为 y_i 业务上界</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">当 x_i 取 1：y_i 不超过 M，约束放松；取 0：y_i 被压到 0</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">权衡：M 取小则紧，取大则松弛，需结合实际上界设定</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#0F766E">LP 凸性与 IP 离散性</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">LP 可行域是凸多边形，最优在顶点，可多项式求解</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">IP 把可行点限制在整数格点，丢失凸性，一般 NP 难</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">MIP 用分支定界、割平面等方法求最优或近优</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">间隙：当前最好可行解距理论最优的差距，用于判断解质量</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">落地边界：门店场景适配范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：门店组合选址、仓店覆盖与指派、开店排期</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：预算、人力、备货在多店之间的线性分配</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：规模经济、客流互扰等非线性效应需先线性近似</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：单店一维比较、无共享资源耦合的简单排序</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">参数没估稳就上 MIP：净利、开支、容量输入有偏，模型只会给出错误假设下的最优组合</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">大 M 随手取一个很大的数：松弛过松导致求解变慢、边界变宽，上界应取自业务实际范围</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">把非线性效应硬写成线性式：规模经济、互扰增益未近似处理时，模型结论与现实背离</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">约束写漏或写反：漏掉容量、互斥或依赖，会得到看似最优实则违规的方案，需逐条复核</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 68 期——组合优化与设施选址 Facility Location 问题结构</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
