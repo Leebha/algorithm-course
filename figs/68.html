@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>组合优化与设施选址 Facility Location · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>组合优化与设施选址 Facility Location · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例统一使用门店与仓配网络规划场景（社区店 / 写字楼店 / 商圈店 × 标准店 / 快取店 / 精品店）。口径声明：设施选址在候选设施中选一批开设，并把需求点分配给已开设施，权衡开设固定成本与配送服务成本；它是设施与需求点之间的网络分配问题，设施之间共享需求池、选址相互耦合。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：需求点 → 候选设施 → 开设 → 分配 → 最优网络</span>
+      <span class="fig-q">核心问题：<b>开设与指派如何放进同一模型，设施之间的耦合从哪里来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 需求点</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">门店或客群网格</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">需求量与位置</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">社区 / 写字楼 / 商圈</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">来自上游需求预测</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 候选设施</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">仓、配送中心、前置店</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">旗舰或标准点位</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">开设成本与容量</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">候选位置清单</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 开设决策</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">哪个设施真正开设</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">0-1 变量表达选择</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">固定成本只在开设时发生</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">设施之间相互耦合</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 分配决策</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">需求点归哪个设施服务</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">分配变量绑定已开设施</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">配送成本随距离流量变化</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">单源或多源可建模</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 最优网络</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">开设加配送总成本最小</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">设施清单与指派方案</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">附最优间隙与成本拆解</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">供网络布局决策落地</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：选址模型不造需求，只在给定需求与成本下配网络</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">上游输入：需求点位置与需求量、候选设施开设成本、配送成本矩阵，均来自预测与成本核算</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">模型职责：联合决定开哪些设施、各需求点由谁服务，使总成本最小，而非逐个点位单独打分</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">耦合来源：多个设施共享同一需求池，新开设施会分流原有设施，选址决策不能彼此独立</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">不可替代：需求量是否成立、净增量是否真实属于因果与预测问题，不能由选址模型反推</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：选址和单店点位比较不是一回事</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">单店比较：对一个候选点位算 NPV 或收益成本比，一维排序即可，没有分配与共享耦合</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">选址网络：设施与需求点成对出现，先定点再硬分配容易次优，须把开设与指派放进同一模型</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">核心权衡：少开设施省固定成本，但配送距离拉长、服务成本上升；多开设施压低配送成本，但开设投入叠加</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">典型场景：仓店联合布局，开哪些仓、服务哪些门店，使总配送成本最低；或多网点在客群网格中的布局</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">判断信号：当需求点需要被设施覆盖、设施之间共享需求池并存在固定投入时，进入设施选址范畴</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：变量、目标、约束、变体与求解路径</span>
+      <span class="fig-q">核心问题：<b>每类变量与约束怎么写，常见选址模型分别对应什么业务口径</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：集合与决策变量</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">候选设施集合 F，需求点集合 D</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">开设变量 y(j)：1 表示开设设施 j，0 表示不开</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">分配变量 x(i,j)：1 表示需求点 i 分给设施 j</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">变量类型为 0-1，属整数或混合整数规划</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：目标函数</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">开设成本：各已开设施固定投入之和 f(j)·y(j)</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">配送成本：需求点到所分配设施的服务成本 c(i,j)·x(i,j)</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">目标：两类成本之和最小</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">成本可按设施、按需求点逐条拆解复核</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：约束条件</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">单源分配：每个需求点恰好分给一个设施</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">绑定约束：只能分给已开设施，x(i,j) 不超过 y(j)</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">容量约束：设施服务量不超过其容量上限（可选）</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">互斥或相依：同商圈不开两家、新店须依附主店（可选）</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：经典问题变体</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">无容量约束 UFL：设施无服务上限</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">有容量约束 CFL：带设施容量 Q(j)</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">p-中位：固定开设 p 个设施，最小化加权距离</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">覆盖模型：阈值距离内被覆盖，最大化覆盖或最少设施数</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：求解路径</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">小规模：整数或混合整数规划求解器，求最优或近优并报告间隙</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">中大规模：拉格朗日松弛、贪心加局部搜索先找可行优解</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">超大规模：元启发式给高质量方案，不承诺全局最优证明</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">取舍依据：是否需要最优证明、算力预算、更新时效与网络规模</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：一组仓配网络的开设、配送与组合对照</span>
+      <span class="fig-q">核心问题：<b>单仓与双仓合计怎么算，最优组合如何在成本权衡中选出</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：样例与成本数据</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">样例：3 个候选仓 F1 到 F3，3 个需求点 D1 到 D3</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">开设成本（万元）：F1 12、F2 10、F3 14</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">配送成本（万元）：D1 为 3/6/5，D2 为 5/4/3，D3 为 6/5/4</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">无容量约束，每个需求点选可达仓中配送成本最低者</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：单仓方案合计</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">只开 F1：开设 12，配送 3+5+6=14，合计 26</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">只开 F2：开设 10，配送 6+4+5=15，合计 25</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">只开 F3：开设 14，配送 5+3+4=12，合计 26</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">单仓下 F2 配送偏高但开设最省，合计最低</text><rect x="30" y="295" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算三：双仓方案合计</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">F1 加 F2：开设 22，配送 3+4+5=12，合计 34</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">F1 加 F3：开设 26，配送 3+3+4=10，合计 36</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">F2 加 F3：开设 24，配送 5+3+4=12，合计 36</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">双仓配送成本更低，但开设投入叠加后合计反超</text><rect x="650" y="295" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算四：最优与解读</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">7 个可行组合中，最优为只开 F2，合计 25</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">F2 服务全部三个需求点，配送 15 万元</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">对照：双仓配送压到 10 到 12，但合计仍高于单仓</text>
+<text x="666" y="433" font-size="13" fill="#1E293B">结论方向由开设成本与配送差异的相对大小决定</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">校验口径：成本矩阵一变，最优组合可能切换</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">先过约束再比成本：违反绑定或容量约束的组合直接排除，不参与合计排序</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">可追溯：最优方案由哪些设施开设、各需求点指派给谁、成本如何拆分逐项列出</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">敏感性：配送成本、租金、需求量变动后，最优网络可能切换，需做情景复算</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">复核边界：若配送矩阵或需求量估计偏离实际，模型给出的只是该假设下的最优网络</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>标准式、四类变体、求解性质与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">标准式：选址规划模型</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">记开设变量 y(j)、分配变量 x(i,j)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">目标：min 开设成本之和加配送成本之和</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">约束：单源分配、绑定已开设施、可选容量上限</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">缺绑定约束会把需求分给未开设设施，方案不可行</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">变体对照：四类经典选址</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">UFL 无容量：设施不设服务上限，模型最简</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">CFL 有容量：加容量上限，防止单设施过载</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">p-中位：限定设施数量，优化服务距离</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">覆盖模型：按距离阈值覆盖需求，控制设施数</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#0F766E">求解性质与间隙</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">一般选址问题属 NP 难，规模增大后精确求解变慢</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">松弛与启发式可在可控时间内给出近优方案</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">最优间隙：当前最好可行解距理论最优的差距</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">间隙大小决定方案可否直接用于投决</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">落地边界：门店场景适配范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：仓店联合布局、配送中心与前置仓选址覆盖</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：城市多网点网格布局与需求点指派</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：先把需求量、配送成本、容量估计做稳再建模</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：单店一维比较、无分配耦合的独立开店</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">配送成本矩阵拍脑袋：距离、时效、运力成本估计有偏时，选址结论同向有偏</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">漏掉绑定约束：需求被分给未开设设施，得到看似可行实则无法落地的方案</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">把多源需求硬塞单源：需求可由多设施拆分供给时，单源变量会低估覆盖能力</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">用选址模型补因果增量：模型不回答新开设施带来多少增量，增量须由因果估计先行给出</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 69 期——约束规划与动态规划入门</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
