@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 69,
-  "current_day": 69,
-  "latest_title": "约束规划与动态规划入门",
-  "latest_url": "https://leebha.com/figs/69.html",
-  "updated_at": "2026-12-14T02:15:47+08:00",
+  "published_lessons": 70,
+  "current_day": 70,
+  "latest_title": "多目标优化、鲁棒 / 随机优化的建模视角",
+  "latest_url": "https://leebha.com/figs/70.html",
+  "updated_at": "2026-12-15T02:10:45+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
