@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIP 求解器原理与对偶 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>MIP 求解器原理与对偶 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例沿用门店网络规划的 5 点位模型：P1 标准店 / P2 快取店 / P3 旗舰店 / P4 慢闪店 / P5 标准店，各点位绑定商品组，预算是 50 万元、最多开 3 家、P1 与 P3 同商圈互斥。口径声明：LP 松弛把 0-1 变量放宽为连续，给出目标值的上界但不给可行方案；分支定界靠界剪枝收敛到整数最优并出具最优性证明；对偶价格描述约束的边际价值，只在连续松弛下线性成立。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：MIP 模型 → LP 松弛 → 分支定界 → 割平面 → 输出与证书</span>
+      <span class="fig-q">核心问题：<b>松弛给上界、搜索给最优、对偶给价格，三者边界在哪</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① MIP 模型</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">点位 × 业态 0-1 变量</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">预算与家数约束</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">同商圈互斥规则</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">来自 67 期的建模</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#B45309">② LP 松弛</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">0-1 放宽为 0 到 1</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">求连续最优与上界</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">得到分数选址解</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">界给排序不给方案</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 分支定界</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">分数变量二分取值</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">子节点重解 LP</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">界劣于已知解即剪枝</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">收敛到整数最优</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">④ 割平面与预处理</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">覆盖割与取整割</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">收紧松弛可行域</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">固定显然取值</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">加速收敛不改最优</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 输出与证书</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">网络方案与目标值</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">最优间隙与节点数</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">对偶价格与灵敏度</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">供投决与预算谈判</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：松弛、搜索、对偶各回答一个问题</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">LP 松弛：回答目标值最多能到多少，是上界，不保证能被整数取到</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">分支定界：回答整数最优到底是多少，靠界剪枝把搜索空间压到可算</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">对偶价格：回答某条约束放宽一单位值多少钱，刻画边际价值与谈判空间</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">不可替代：三者都不预测转化率与蚕食增量，输入有偏时最优解与对偶价格同向有偏</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：求解器输出在门店网络规划里怎么用</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">看间隙决定可信度：间隙 0.5% 以内可直接投决，间隙 5% 以上应先收紧模型或换启发式</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">看对偶价格定谈判边界：预算每多 1 万元的边际毛利、商圈互斥放宽的代价，可换算成租金上限</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">看分支规模判复杂度：节点数随点位池与业态搭配数增长，上千点位应改用启发式并接受近优</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">警惕阶跃：整数最优随预算呈台阶式跳变，对偶价格只是局部斜率，不能线性外推到大幅加预算</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">复核口径：模型值须与人工可比方案对照，差距异常时先查约束口径而不是查求解器</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：松弛上界、分支定界、割平面、对偶与输出</span>
+      <span class="fig-q">核心问题：<b>每个模块在求解链路里承担什么，间隙与对偶价格怎么产出</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块一：LP 松弛与上界</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">把 0-1 变量放宽为区间 0 到 1，约束与目标保持不变</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">松弛问题多项式可解，得到目标值上界 Z_LP</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">上界与整数最优之差即根节点间隙，决定后续搜索量</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">分数解本身不可落地，但能指示哪些点位该重点分支</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：分支定界</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">选一个取分数值的变量，分两支：不超过下取整、不低于上取整</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">每个子节点重解 LP，得到该子树的界</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">界不优于当前最好可行解即剪枝，不再展开</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">搜索完所有未剪枝节点后，最好可行解即为全局最优</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：割平面与预处理</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">覆盖割：投资合计超预算的点位子集，至多选 k 个</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">取整割：对偶组合后取整，切掉不含整数点的区域</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">预处理：固定必开或必不开的点位，剔除支配列</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">割只收紧可行域，不改变整数最优值</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：对偶与影子价格</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">每条约束对应一个对偶价格，单位约束放宽的目标增量</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">预算约束的对偶价格即每万元预算的边际毛利</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">家数与互斥约束的对偶价格刻画名额与商圈规则的代价</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">互补松弛：松弛处对偶价格为零，紧约束才可能有价</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：输出与间隙</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">最优解：点位于业态清单、目标值、各约束是否紧</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">最优间隙：上界与最好可行解之差，是可信度的直接度量</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">搜索统计：节点数、割数、单节点求解耗时</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">对偶报告：各约束影子价格与允许变动区间</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：72.8 的松弛界如何被分支与剪枝压到 70</span>
+      <span class="fig-q">核心问题：<b>分数解、对偶价格、分支界、间隙归零四处数值怎么来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：LP 松弛的分数解</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">5 点位模型：毛利 28/22/35/18/30，投资 20/14/26/12/22</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">预算 50 万、最多 3 家、P1 与 P3 互斥</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">LP 最优 72.8 万，分数解落在 P4 与 P5 上</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">P4 取 0.6、P5 取 0.4，P1 与 P2 各取 1</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">投资 50 万、家数 3 家、互斥取到边界</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：对偶价格与整数阶跃</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">预算价格 1.2：每多 1 万元预算，松弛毛利加 1.2 万</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">家数价格 3.6、互斥价格 0.2：放宽名额与商圈规则的单价</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">整数侧：预算加到 52 万，最优由 70 跳到 75（跨过组合门槛）</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">家数加到 4 家，整数最优仍 70：卡点是预算不是名额</text><rect x="30" y="295" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算三：分支定界树</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">根节点 72.8，对 P4 分支：P4 取 1 与 P4 取 0</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">P4 取 1 支：界 72.7，P1 取 0.333、P3 取 0.667</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">该支的可行解为 70，来自 P2 加 P4 加 P5</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">P4 取 0 支：界 71.8，再对 P5 分支，P5 取 1 时界 71.6</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">P5 支下 P1 取 1 需投资 56 万，超预算直接剪枝</text><rect x="650" y="295" width="600" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算四：收敛与间隙归零</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">P4 取 0 且 P5 取 0：界 57，剪枝；P5 取 1 侧最好可行解 65</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">全局最好可行解 70，来自 P2 加 P4 加 P5</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">剩余未闭合节点界最高 65，全部劣于 70，搜索结束</text>
+<text x="666" y="433" font-size="13" fill="#1E293B">间隙 72.8 减 70 由 2.8 降到 0，最优性证明成立</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">校验口径：界、解、价三件套要一起看</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">界：根节点上界与最终间隙决定结论可信度，间隙未归零不能宣称最优</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">解：可行解必须满足全部硬约束，分数解只能用于指示分支方向</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">价：对偶价格只对连续松弛成立，整数阶跃下不能按线性外推谈预算</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">复核：把模型值、人工可比方案、对偶推算的谈判价三者并列，偏差大先查口径</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>弱强对偶、互补松弛、割与分支取舍、四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">弱对偶与强对偶</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">弱对偶：任意可行原始解与对偶解满足对偶值不超过原始值</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">由此得 LP 界，是分支定界剪枝的依据</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">强对偶：LP 在最优处两者相等，故上界可取到</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">整数模型一般不成立，间隙正说明对偶不闭合</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">互补松弛与影子价格</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">紧约束可带价，松弛约束价为零</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">影子价格等于对偶变量，量纲为每单位约束放宽的目标增量</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">可行区间内价格不变，超出区间需重解</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">退化时价格不唯一，须报告区间而非单点</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">割平面与分支的取舍</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">割平面：切掉无整数点的凸区域，节点少但单节点求解变重</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">分支：切两半，节点多但每节点仍解原规模 LP</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">现代求解器两者混用，按割效与数值稳定性动态选择</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">割过强会引入数值误差，需限深度与密度</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">落地边界：网络规划场景适配范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：点位 × 业态 × 商品组的 MIP 求解与最优性证明</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：预算、名额、商圈互斥的边际价值与谈判区间</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：上千点位应换启发式，接受近优并报告间隙</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：把对偶价格当因果增量，或用松弛解直接投决</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">拿松弛最优当方案：分数解不可落地，必须经分支或取整校验后才可提交</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">不报间隙就投决：只给一个目标值而不给间隙，等于隐藏了结论的不确定程度</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">把对偶价格线性外推：整数最优按台阶跳变，大幅加预算必须重解而非按单价乘算</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">用对偶价格替代因果：价格描述约束的边际价值，不回答新店带来多少真实增量</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 72 期——遗传算法 GA：选择、交叉、变异</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

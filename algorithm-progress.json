@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 70,
-  "current_day": 70,
-  "latest_title": "多目标优化、鲁棒 / 随机优化的建模视角",
-  "latest_url": "https://leebha.com/figs/70.html",
-  "updated_at": "2026-12-15T02:10:45+08:00",
+  "published_lessons": 71,
+  "current_day": 71,
+  "latest_title": "MIP 求解器原理与对偶（选修）",
+  "latest_url": "https://leebha.com/figs/71.html",
+  "updated_at": "2026-12-16T02:17:39+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
