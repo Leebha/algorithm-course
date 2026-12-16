@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>遗传算法 GA：选择、交叉、变异 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>遗传算法 GA：选择、交叉、变异 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例沿用门店网络规划：个体是一整套网络方案，基因是点位、业态与商品组编号；业态基准为标准店、旗舰店、快取店、慢闪店四类 store-unit。口径声明：所有数值由 Python 实算，15 点位实例以全枚举为基准，200 与 1000 点位实例无法枚举；GA 只保证种群适应度单调不降，不保证全局最优，须报告多次重启的均值与跨度。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：编码 → 适应度 → 选择 → 交叉变异 → 终止输出</span>
+      <span class="fig-q">核心问题：<b>整套网络方案怎么变成染色体，又怎么变回可核算的方案</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 编码与初始化</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">个体为整套网络方案</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">基因槽放点位编号</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">槽内绑定业态与商品组</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">N 个个体构成种群</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#B45309">② 适应度评估</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">解码为可行方案</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">预算与名额硬约束</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">商圈互斥硬约束</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">超限个体修复或罚</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 选择</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">锦标赛或轮盘赌</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">按适应度给留存概率</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">高适应度个体多后代</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">保留精英不参与淘汰</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">④ 交叉与变异</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">两父代交换基因槽</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">小概率槽内换基因</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">维持种群多样性</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">避免早熟收敛</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 终止与输出</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">代数耗尽或停滞</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">多次重启取最优</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">报告均值与跨度</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">候选方案交 MIP 精解</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：编码、评估、算子各解决一个问题</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">编码：决定搜索空间的形状，槽位如何对应点位与业态，直接决定交叉是否破坏可行方案</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">评估：把染色体翻译成可核算的网络方案，修复算子决定搜索是否只在可行域内进行</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">算子：选择给压力、交叉组合积木块、变异引入新基因，三者共同决定早熟与停滞</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">不可替代：这一层不做最优性证明，也不预测转化率，只在大规模候选空间里找近优解</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：GA 在门店网络规划里落在哪一环</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">角色定位：点位池超过数百时精确求解不可行，GA 先把候选网络压到几十个，再交 MIP 精解</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">评价口径：不看单次最好值，看三次重启的均值与跨度，跨度大说明参数不稳或场景本身病态</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">参数口径：变异率与染色体长度挂钩，期望变异位数约 1 位即够，过长则重建成本可接受但解被反复打散</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">对照口径：必须与贪心基线并列，提升幅度撑不起复杂度就退回贪心或规则法</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">交付口径：输出方案池而非单一方案，附带约束占用情况，供投决会做情景比较</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：编码解码、适应度修复、选择精英、交叉变异、方案池</span>
+      <span class="fig-q">核心问题：<b>五个模块各自的职责与相互依赖，修复算子为何不可省</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块一：编码与解码</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">染色体长度等于最多可开门店数 K，每槽一个基因</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">基因 = 点位编号 + 业态编号 + 商品组编号，枚举为候选基因表</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">解码：从左到右贪心落位，跳过重复点位、同商圈与超预算者</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">槽位对齐使交叉只在整套方案的局部替换，不产生非法点位</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：适应度与修复</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">适应度取网络总毛利，硬约束做修复而非罚分</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">修复算子：剔除同商圈第二个点位、剔除超预算尾部基因</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">罚函数法会让不可行个体保留高值，最终回报虚高</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">评估次数直接决定耗时，应缓存解码结果</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：选择与精英</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">锦标赛：随机取两个体，适应度高者胜出做父代</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">精英保留：每代最优若干个体直接进入下一代</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">精英保留使种群最好值单调不降，可画收敛曲线</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">选择压力过大导致早熟，过小导致搜索漫游</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块四：交叉与变异</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">交叉：两个父代在若干槽位互换，单点或多点切分</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">变异：按概率把某槽换成候选基因表里的另一条</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">变异率按槽数折算，槽数多则应下调单槽概率</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">交叉负责组合已有积木块，变异负责引入未出现基因</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#15803D">模块五：终止与方案池输出</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">终止条件：代数上限、连续若干代无改进、或达到时间预算</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">输出：多次重启的全部分案，按总毛利排序并标注约束占用</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">配套：收敛曲线、每次重启的种子、评估次数与耗时</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">交接：进入 MIP 精解前先按商圈与业态去重，缩小候选集</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：15 点位差 2.7%、罚分虚高 3.7 万元、千点位提升 61.5 万元</span>
+      <span class="fig-q">核心问题：<b>真实数值下 GA 的差距、虚高与规模收益各是多少</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：15 点位实例与全枚举基准</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">15 个候选点位分属 5 个商圈，四类业态按系数折算毛利与投资</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">预算 80 万元、最多 3 家、同商圈互斥</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">全枚举：575 个点位于集，逐个匹配业态组合，耗时 0.013 秒</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">最优 122.5 万元：P2、P10、P11 三家旗舰店，投资 77.3 万元</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：GA 在同一实例上的结果</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">种群 40、代数 200、交叉率 0.8、变异率 0.12、精英 2</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">最好值 119.2 万元，落在 P9 标准店与 P11、P12 旗舰店</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">与全枚举最优差 3.3 万元，相对差 2.7%，始终未命中最优</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">共 7640 次适应度评估，第 60 代后曲线持平不再改进</text><rect x="30" y="295" width="600" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#B91C1C">计算三：去掉修复算子的代价</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">同参数改用罚分：同商圈罚 30、超额名额罚 40、超预算按 2 倍计</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">种群最好个体罚后适应度 126.2 万元</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">高于可行最优 122.5 万元，虚高 3.7 万元</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">该个体违反预算与互斥，直接采信会把投资方案做成亏损</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">结论：预算与互斥属硬约束，必须用修复算子</text><rect x="650" y="295" width="600" height="227" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#0F766E">计算四：参数敏感性与规模</text>
+<text x="666" y="357" font-size="12" fill="#1E293B">200 点位、30 商圈、8 家，预算 200 万元</text>
+<text x="666" y="380" font-size="12" fill="#1E293B">三次重启 350.4、340.5、353.0</text>
+<text x="666" y="403" font-size="12" fill="#1E293B">均值 348.0 万元、跨度 12.5 万元</text>
+<text x="666" y="426" font-size="12" fill="#1E293B">各 17460 次评估、单次耗时 0.06 秒</text>
+<text x="666" y="449" font-size="12" fill="#1E293B">贪心基线 308.7，GA 高 39.3 万元、约 12.7%</text>
+<text x="666" y="472" font-size="12" fill="#1E293B">变异率 0.02 均值跌到 318.2</text>
+<text x="666" y="495" font-size="12" fill="#1E293B">0.25 升到 364.6、0.40 回落到 357.9</text><rect x="30" y="545" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="572" font-size="13.5" font-weight="700" fill="#0F766E">校验口径：近优解必须与基准和基线同时对照</text>
+<text x="46" y="608" font-size="13" fill="#1E293B">小规模先枚举：几十点位内全枚举成本可忽略，用它校准 GA 的真实差距，本例为 2.7%</text>
+<text x="46" y="633" font-size="13" fill="#1E293B">大规模配基线：与贪心并列报告，本例 200 点位高 39.3 万元、1000 点位高 61.5 万元</text>
+<text x="46" y="658" font-size="13" fill="#1E293B">多次重启取分布：单次结果不可信，要看均值与跨度，跨度 12.5 万元说明种子影响不可忽略</text>
+<text x="46" y="683" font-size="13" fill="#1E293B">评估次数当作预算：种群与代数相乘即算力开销，超预算时应先降代数再看曲线是否已平台</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>模式定理、无免费午餐、早熟与变异率、四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">模式定理与积木块假设</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">模式：若干固定位置的基因组合，如两家旗舰店加一家快取店</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">短定义距、高适应度的模式在下一代期望样本数按比例增长</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">积木块假设：优良短模式经交叉拼接可逼近最优</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">该结论是期望意义，不构成收敛证明</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">无免费午餐与场景适配</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">无免费午餐：任何算法在全体问题上的平均表现相同</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">结论的实际含义是参数与编码必须按场景调，不存在通用最优设置</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">门店网络规划的解空间是组合型、约束强、评价平滑，适合种群搜索</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">评价函数存在跳变与硬约束时，修复算子比罚函数更稳</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">收敛性与早熟</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">精英保留保证最好值单调不降，收敛曲线可用于判断停滞</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">早熟：种群趋同后交叉失效，只能靠变异，表现为长期平台</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">变异率过低即本例 0.02，均值掉到 318.2 万元</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">变异率过高即本例 0.40，已拼好的积木块被反复打散</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">落地边界：GA 的适用范围</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">适用：上千点位、四类业态、多商品组的候选池初筛</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">适用：为 MIP 提供初始可行解与邻域，缩短分支搜索</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">谨慎：硬约束用罚函数，会产出虚高但不可行的方案</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">不适用：需最优性证明的投决、数十点位的精确问题</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">只报单次最好值：不给均值、跨度、种子与评估次数，等于隐藏了结果的随机性</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">用罚函数替代修复：不可行个体虚高 3.7 万元，会把方案做成亏损投资</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">跳过基线与枚举校准：不与贪心和小规模全枚举对照，无法判断提升是否真实</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">拿近优解当最优解：GA 不产出最优性证明，只能称候选，精解与投决仍须 MIP 复核</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 73 期——进化策略 / CMA-ES / DE / PSO（选修）</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

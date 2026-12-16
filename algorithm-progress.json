@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 71,
-  "current_day": 71,
-  "latest_title": "MIP 求解器原理与对偶（选修）",
-  "latest_url": "https://leebha.com/figs/71.html",
-  "updated_at": "2026-12-16T02:17:39+08:00",
+  "published_lessons": 72,
+  "current_day": 72,
+  "latest_title": "遗传算法 GA：选择、交叉、变异",
+  "latest_url": "https://leebha.com/figs/72.html",
+  "updated_at": "2026-12-17T02:13:19+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
