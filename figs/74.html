@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多目标进化优化 NSGA-II / III · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>多目标进化优化 NSGA-II / III · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店网络规划：候选点位按年毛利、投资金额、商圈覆盖三类目标权衡，业态覆盖标准店、旗舰店、快取店、慢闪店；与第 70 期多目标建模视角衔接，本期给出多目标问题的种群式求解机制。口径声明：实验数值由 Python 实算，固定随机种子，种群 60、迭代 40 代；进化算法不产出最优性证明，前沿上的方案均为可行近优解。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：候选点位 → 非支配分层 → 多样性保持 → 帕累托前沿 → 决策交接</span>
+      <span class="fig-q">核心问题：<b>多目标选址如何从单目标寻优中拆出来，各环节分别承担什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 候选点位与目标</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">候选点位带毛利投资</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">覆盖商圈簇为增益</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">三目标互相冲突</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">店数与预算为硬约束</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 非支配分层</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">按支配关系排前沿</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">第 1 层互不支配</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">下层被上层支配</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">层序决定入选优先级</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 多样性保持</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">NSGA-II 拥挤度距离</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">NSGA-III 参考方向</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">避免前沿中段塌陷</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">保留权衡带两端</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 帕累托前沿</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">输出一整组权衡方案</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">各目标无法同时再优</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">附目标取值与点位</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">供投决横向比较</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">⑤ 决策交接</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">业务口径选定方案</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">硬约束先单独校验</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">不替代 MIP 求解器</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">方案随季度滚动复核</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：多目标权衡与单目标寻优是两类问题</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">目标结构：毛利、投资、覆盖三者相互冲突，不存在同时占优的单点，加权求和只能把冲突压成一个主观权重</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">求解思路：种群维护一整组候选，按前沿层序与多样性指标迭代，而不是沿单一适应度曲线下降</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">输出形态：交付帕累托前沿（一组非支配方案），不是一个标量最优值；选解责任在业务口径</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">交接边界：硬约束（店数上限、预算、互斥）先由约束校验或 MIP 处理，进化算法在可行域内找近优组合</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店网络规划里的三目标怎么取</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">毛利目标：点位预期年毛利，按社区店、写字楼店、商圈店分层估计，避免只用一类区位外推</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">投资目标：装修、设备与首批铺货成本，旗舰店投入高、快取店投入低，慢闪店按租期折算</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">覆盖目标：新进入商圈簇数量，簇内重叠覆盖只计一次；覆盖广有利于长期客群沉淀，但通常抬高投资</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">选解口径：偏稳健现金流取省投资型，偏长期网络密度取高毛利广覆盖型；前沿中段为折中方案</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">复核口径：目标权重随经营周期调整，前沿方案在季度数据上重新评估，不直接沿用旧组合</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：目标约束、非支配排序、拥挤度、参考点与前沿输出</span>
+      <span class="fig-q">核心问题：<b>NSGA-II 与 NSGA-III 的选择机制差异及适用目标数</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块一：目标函数与约束</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">目标一：年毛利最大，即候选集合毛利和取负后最小化</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">目标二：投资金额最小，约束店数上限与预算上限</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">目标三：覆盖商圈簇最多，簇集合去重后计数取负</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">不可行方案先修复：超店数去低毛利，超预算去低性价比</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：非支配排序</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">逐对比较：某方案各目标不劣于另一方案且至少一目标更优</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">互不支配的方案归入第 1 层，被支配者逐层下沉</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">环境选择优先保留高层方案，同层内再按多样性排序</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">层序是多目标选择的第一准则，适应度不再是单一数值</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块三：NSGA-II 拥挤度选择</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">在各目标轴上计算相邻方案间距，归一化后求和得拥挤度</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">边界点赋极大值优先保留，前沿中段按间距补充</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">锦标赛比较：先比前沿层，层相同再比拥挤度</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">适合 2 至 3 个目标，维度升高后拥挤度区分能力下降</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：NSGA-III 参考点机制</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">在目标单纯形上布设一组均匀参考方向，代表权衡理想位置</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">候选方案按参考方向投影并分配小生境名额</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">高维目标（4 个及以上）下拥挤度失效，改用参考向量保多样性</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">参考方向密度可按业务偏好调整，实现复杂度高于 NSGA-II</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：前沿输出与决策对照</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">输出：前沿方案集合、各方案点位与三目标取值、投资与覆盖说明</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">对照：加权求和每跑一次只落一个单点，换权重需多次重跑才能近似前沿</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">记录：种群规模、迭代代数、种子与修复规则，保证结果可复现</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">复核：前沿上方案再与可行约束、合规条件并列，异常先查目标口径再查算法</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：20 点位、三目标前沿规模、代表解与加权对照</span>
+      <span class="fig-q">核心问题：<b>同一门店网络规划实例上 NSGA-II 的真实输出与读数方法</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：实验设置与样本口径</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">候选池：20 个候选点位，业态含标准店、旗舰店、快取店、慢闪店</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">硬约束：最多开 6 家，总投资不超过 90 万元</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">三目标：年毛利最大、投资最小、覆盖商圈簇最多</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">固定随机种子，种群 60，迭代 40 代，结果可复现</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：前沿规模与取值范围</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">非空可行方案 58 个，构成最终帕累托前沿</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">年毛利区间：36 至 204 万元</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">投资区间：10 至 88 万元</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">覆盖簇区间：2 至 8 个商圈簇</text><rect x="30" y="295" width="600" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算三：三类代表解（实算）</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">高毛利型 / 广覆盖型：点位 0、4、11、15、16、19</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">毛利 204，投资 88，覆盖 8 簇</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">省投资型：点位 11</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">毛利 36，投资 10，覆盖 2 簇</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">前沿中段为毛利、投资、覆盖均居中的折中组合</text><rect x="650" y="295" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算四：加权求和对照</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">四组权重各跑一次，每次只落一个单点</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">单目标最优解在另外两个目标上明显退化</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">改变权重需整段重跑，无法在一次迭代内保留权衡带</text>
+<text x="666" y="433" font-size="13" fill="#1E293B">NSGA-II 一次输出整条前沿，供投决在带内选解</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">读数口径：三类证据一起判断前沿质量</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">前沿贴角程度：低投资、高毛利、高覆盖三个方向同时靠近坐标轴，说明权衡质量高</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">中段完整性：拥挤度或参考点机制保证前沿中段不塌陷，中段缺失会隐藏折中方案</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">极端方案可读：高投入高覆盖与低投入低覆盖两端代表策略边界，不可只取一端代表整体</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">对照口径：加权单点只能佐证前沿某一侧，不能替代整条前沿的比较</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>支配定义、拥挤度与参考向量、适用边界与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">支配关系与前沿层序</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">方案 x 支配 y：各目标 f_k(x) ≤ f_k(y)，且至少一目标严格更小</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">互不支配者进入第 1 层，被支配者按支配数逐层下沉</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">环境选择先取高层，层内再按多样性指标排序补满种群</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">层序保证精英保留，不会因某次迭代偶然丢失好方案</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">拥挤度与参考向量机制</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">拥挤度：各目标轴相邻间距归一化后求和，边界点优先保留</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">NSGA-III：方案投影到参考方向，按小生境分配选择名额</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">2–3 目标用拥挤度，4 目标及以上切换参考向量机制</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">两者目标相同：让前沿分布均匀，避免种群挤在单一偏好角</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">落地边界：本期方法适用范围</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">适用：互相冲突且无单一权重偏好的门店组合、点位选择决策</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">适用：需要同时呈现收益、投入、覆盖三类口径的投决场景</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">谨慎：目标 4 个及以上时先评估参考方向密度，再跑前沿</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">不适用：要求可证明全局最优的硬规划，该类走 MIP 求解器</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">加权压成单目标后宣称得到多个最优：权重是主观选择，不产生前沿</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">只看单点忽略中段：折中方案藏在前沿中段，缺失会误导选解</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">用进化法替代求解器拿证明最优：NP 难问题上只给可行近优解</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">绕过硬约束：预算、店数、互斥条件必须先校验，不能靠进化收敛</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#0F766E">边界提示：前沿上没有「最优解」，只有权衡带</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">帕累托前沿表示各目标已无法同时改进，最终选择由业务口径与约束优先级决定</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">进化算法不产出最优性证明，方案上线前需在样本外或新开门店上复核表现</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">目标权重随经营周期调整，前沿组合应按季度数据滚动重估，不沿用历史方案</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">与第 72、73 期衔接：GA/ES/DE/PSO 处理单目标搜索，本期处理多目标权衡</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一步：第 75 期——混合与代理模型 + 开店网络规划落地</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
