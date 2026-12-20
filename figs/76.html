@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贝叶斯网络与条件独立 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>贝叶斯网络与条件独立 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：区位、业态、竞争、到店客流、成交转化率构成一张概率依赖图，业态含标准店、快取店、精品店，区位含社区店、写字楼店、商圈店。口径声明：后验概率由 Python 枚举联合分布实算，CPT 为教学设定值；贝叶斯网络刻画变量间依赖与条件独立，不直接给出因果效应结论。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：变量口径 → DAG 结构 → 局部 CPT → 联合分解 → 证据更新</span>
+      <span class="fig-q">核心问题：<b>一张概率依赖图如何把变量关系、条件独立与推断串成一体</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 变量与口径</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">区位 业态 竞争 客流</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">成交转化率为结果变量</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">变量离散化为等级</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">口径按区位业态分层</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② DAG 依赖结构</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">有向无环图表达影响方向</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">父节点指向子节点</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">路径即信息传递通道</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">环必须剔除</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 局部条件概率</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">每个变量配条件概率表</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">只依赖其父节点取值</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">参数规模按局部分解</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">避免全表联合估计</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#15803D">④ 联合分解</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">联合分布拆为局部乘积</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">链式分解逐变量展开</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">条件独立由图结构读出</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">推断在图上做截断</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">⑤ 证据更新</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">观测证据传入节点</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">沿路径更新信念后验</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">d-分离判断信息是否阻断</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">输出概率区间与依据</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：贝叶斯网络回答什么、不回答什么</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">它回答：在给定依赖结构与证据下，各变量取某状态的概率是多少，以及哪些变量在条件下彼此独立</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">它不回答：图上的箭头是否等于因果效应；方向需由业务机制、时序或因果设计支持，不能仅凭相关性画箭头</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">模型形态：DAG 结构 + 局部 CPT + 推断算法；结构来自先验判断，参数来自数据估计，两者分开维护</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">与判别模型的区别：BN 显式建模变量间依赖与条件独立，可在任意方向上推断（由果溯因、由因推果）</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化率为什么用概率网络表达</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">依赖链：区位与业态决定点位定位，竞争与客流共同影响到店规模，客流与业态再决定成交转化</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">条件独立：已知到店客流后，区位对转化的影响通常已被客流吸收，链路在此处阻断；这一判断可由图结构读出</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">参数口径：直接估计全部变量的联合概率表组合爆炸，BN 按父节点局部分解，每张表只含少量取值组合</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">证据口径：观测到客流高、竞争强等事实后，沿网络更新转化概率；证据不同，后验不同，结论随证据滚动</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">边界口径：图结构错误会把不存在的依赖写进模型；先核对业务机制再画箭头，再用数据核对 CPT</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：变量方向、DAG 约束、CPT、联合分解与 d-分离推断</span>
+      <span class="fig-q">核心问题：<b>结构、参数与推断在贝叶斯网络里各自承担什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块一：变量选取与方向</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">节点：区位、业态、竞争密度、到店客流、成交转化率</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">方向按业务机制定：区位业态先于客流，客流先于转化</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">证据变量可观测，结果变量待推断，中间变量连接两侧</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">方向争议大时保留候选结构，后续用数据与业务复核</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：DAG 与无环约束</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">有向边表示依赖方向，图中不允许出现有向环</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">环路会使条件概率自引用，分解与推断均无法成立</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">父子关系在图上唯一：某变量的父节点即其直接上游</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">结构简化：无直接依赖的变量之间不连边，独立交给 d-分离</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块三：局部条件概率表 CPT</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">每个变量一张表：给定父节点取值时，各状态的概率分布</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">表的规模只随父节点数量增长，不随全部变量组合膨胀</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">离散等级少、样本充足时用频率估计；样本不足需平滑</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">连续变量可改用条件分布或条件概率密度函数</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：链式分解与联合分布</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">联合分布写为各局部条件概率的乘积，按节点顺序展开</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">分解把一个高维联合问题拆成若干小的局部估计问题</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">条件独立由图结构直接给出，不必在数据中逐一检验</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">推断时只保留与查询相关的路径，无关节点可截断</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：d-分离与信念更新</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">d-分离：两个变量之间所有路径都被阻断时，二者条件独立</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">阻断规则由三种基本结构决定：链式、分叉、对撞（见 Level 4）</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">证据传入后沿连通路径传播更新，被阻断的路径不传递信息</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">输出：目标变量的后验分布，以及哪些证据对该结论起了作用</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：五变量门店网络的后验更新、链式阻断与对撞演示</span>
+      <span class="fig-q">核心问题：<b>同一实例上贝叶斯网络的真实输出与条件独立判读</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：门店网络实例设置</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">节点：L 区位、F 业态、K 竞争、P 客流、C 转化</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">结构：L/F/K → P → C，F 与 K 直接连 C</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">离散口径：L 三态，F 三态，K/P/C 两态</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">CPT 为教学设定值，枚举全部 72 种组合求联合</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">归一化常数 Z = 1.000，局部概率自洽</text><rect x="650" y="55" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：证据更新后验（实算）</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">先验 P(C=1) = 0.543</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">观测客流高 P=1：P(C=1|P=1) = 0.682</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">再观测竞争高 K=1：P(C=1|P=1,K=1) = 0.616</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">客流高使转化上行，竞争高再把概率拉低</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">证据叠加后后验按局部条件概率逐步更新</text><rect x="30" y="295" width="600" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="322" font-size="13.5" font-weight="700" fill="#15803D">计算三：链式阻断验证（实算）</text>
+<text x="46" y="358" font-size="13" fill="#1E293B">结构 L → P → C，给定 P 后 L 与 C 应独立</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">P(C=1|P=1,L=0) = 0.685</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">P(C=1|P=1,L=1) = 0.681</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">P(C=1|P=1,L=2) = 0.679</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">三组取值接近，链式路径在 P 处阻断成立</text><rect x="650" y="295" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="322" font-size="13.5" font-weight="700" fill="#B45309">计算四：对撞节点演示（实算）</text>
+<text x="666" y="358" font-size="13" fill="#1E293B">L 与 F 先验独立：联合与边缘乘积偏差 0.000</text>
+<text x="666" y="383" font-size="13" fill="#1E293B">对撞结构 L→P←F：未观测 P 时二者不相关</text>
+<text x="666" y="408" font-size="13" fill="#1E293B">给定 P=1 后出现条件相关，偏差 0.003</text>
+<text x="666" y="433" font-size="13" fill="#1E293B">即解释消除：知道结果后，两个原因被互相牵动</text>
+<text x="666" y="458" font-size="13" fill="#1E293B">对撞处不能随意按父节点独立合并样本</text><rect x="30" y="522" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="549" font-size="13.5" font-weight="700" fill="#0F766E">读数口径：后验与条件独立一起判断</text>
+<text x="46" y="585" font-size="13" fill="#1E293B">后验口径：概率随证据变化，单看先验或单看后验都会误判；结论必须注明所依据的证据</text>
+<text x="46" y="610" font-size="13" fill="#1E293B">独立口径：条件独立是“给定某组变量后”的独立，不是无条件独立；换一组证据，独立关系可能改变</text>
+<text x="46" y="635" font-size="13" fill="#1E293B">方向口径：实例中的箭头是业务机制假设；要把它升级为因果结论，还需时序、实验或因果识别支持</text>
+<text x="46" y="660" font-size="13" fill="#1E293B">样本口径：CPT 估计偏差在小样本下偏大，等级划分与平滑方式应随样本量复核</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>三种基本结构、联合分解公式、适用边界与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">三种基本结构与 d-分离</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">链式 A→B→C：给定 B，A ⊥ C | B，未给定 B 时 A 与 C 相关</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">分叉 B→A, B→C：给定 B，A ⊥ C | B</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">对撞 A→C←B：A 与 B 先验独立；给定 C 后二者相关</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">路径全部阻断即 d-分离，对应条件独立命题</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">联合分解的数学表达</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">P(X₁,…,Xₙ) = ∏ᵢ P(Xᵢ | Pa(Xᵢ))</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">Pa(Xᵢ) 为节点 Xᵢ 的父节点集合</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">条件概率表只刻画局部，不假设无关变量间的依赖</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">推断：给定证据 e，求 P(Q | e) 沿连通路径计算</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">落地边界：本期方法适用范围</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">适用：变量间依赖关系可结构化、且需要双向概率推断的场景</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">适用：需要显式表达条件独立、控制参数规模的小规模概率建模</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">谨慎：变量多、结构复杂时，手工画 DAG 与估计 CPT 的成本上升</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">不适用：用图箭头直接宣称因果效应；因果需独立的识别与实验证据</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">相关画箭头：方向只靠相关性拼凑，会把伪依赖写进结构</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">对撞当独立：在对撞节点上按父节点独立合并，引入错误相关</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">全表估参数：忽略局部分解，参数组合爆炸且小样本不可靠</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">结构不复核：业务机制变化后不更新 DAG，旧结构拖累推断</text><rect x="30" y="514" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="541" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接：H 概率与不确定性学习的路线</text>
+<text x="46" y="577" font-size="13" fill="#1E293B">本期：贝叶斯网络与条件独立，用有向图刻画变量依赖与概率推断</text>
+<text x="46" y="602" font-size="13" fill="#1E293B">第 77 期：马尔可夫随机场与空间随机场，用无向图表达邻域约束</text>
+<text x="46" y="627" font-size="13" fill="#1E293B">第 78 期：HMM 与状态空间模型，处理随时间演化的状态序列</text>
+<text x="46" y="652" font-size="13" fill="#1E293B">后续：变分推断、贝叶斯深度学习、高斯过程、共形预测，逐层走向不确定性量化</text><rect x="30" y="692" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="719" font-size="13.5" font-weight="700" fill="#15803D">下一期：第 77 期 马尔可夫随机场与空间随机场建模</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
