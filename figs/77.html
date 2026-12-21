@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>马尔可夫随机场与空间随机场建模 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>马尔可夫随机场与空间随机场建模 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：城市网格上 36 个候选格位，格位之间按 4-邻域相邻，邻域内的转化率分档存在空间平滑倾向，业态含标准店、快取店、精品店，区位含社区店、写字楼店、商圈店。口径声明：精度、能量、邻接一致率均由 Python 实算（固定种子 42），势函数权重为教学设定值；马尔可夫随机场刻画空间依赖与平滑先验，不直接给出因果效应结论。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：格位邻域 → 一元势 → 二元势 → 能量与分布 → 推断决策</span>
+      <span class="fig-q">核心问题：<b>无向图模型如何把逐格证据与邻域一致性合成一个整体判断</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 格位与邻域</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">城市划为规则网格</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">每个格位是一个候选点位</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">4-邻域定义谁与谁相邻</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">邻接矩阵确定图结构</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#B45309">② 一元势</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">只用本格位证据</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">特征推出转化率分档</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">判别模型的打分转成势</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">逐格独立可得基线</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 二元势</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">相邻格位标签不一致要付代价</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">代价大小由权重决定</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">表达空间平滑这一先验</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">不指定方向，只约束一致</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 能量与分布</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">一元势加二元势构成能量</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">能量越低配置越可能</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">吉布斯分布给出全局概率</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">归一化常数难算可绕开</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 推断与决策</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">在能量面上找最低配置</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">或采样估计边缘概率</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">输出平滑后的分档</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">附邻域一致率作体检</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：无向图模型回答什么、不回答什么</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">它回答：在给定邻域结构与平滑强度的前提下，一整片格位的标签怎样联合取值的概率最高，以及某格位受限邻居影响后的边缘概率</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">它不回答：箭头方向与因果效应。无向边只表示相互关联，不表示谁影响谁；方向信息在此被刻意丢弃</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">与第 76 期的差别：贝叶斯网络用有向无环图做局部分解与条件独立判读，马尔可夫随机场用无向图做邻域约束与全局能量最小化</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">模型形态：图结构 + 一元势 + 二元势 + 权重 + 推断算法；结构与权重可由数据学习，也可按业务先验设定</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化率为什么需要空间平滑</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">观测稀疏：单格位样本少，独立估计的转化率分档噪声大，容易出现与周边明显矛盾的孤立判断</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">机制支撑：相邻格位共享客群、共享商圈、共享路网，转化率空间上通常连续，突变需要额外解释（如新开竞品、道路施工）</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">建模动作：一元势保留本格位证据，二元势对相邻格位不一致施加代价，两者权衡后得到整片一致的判断</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">权重含义：权重越大越相信平滑，越小越相信局部证据；权重不是精度旋钮，调大会把真实突变一并抹掉</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">读数口径：平滑收益要用留出格位验证，并同时看邻接一致率是否超过数据本身的水平，超过即为过平滑</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：邻接构造、一元势、二元势、能量与推断</span>
+      <span class="fig-q">核心问题：<b>结构、势函数与推断在无向图模型里各自承担什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块一：空间单元与邻接构造</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">单元：规则网格格位、商圈多边形、行政区、门店服务区</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">邻接：共边为邻（4-邻域）、共点为邻（8-邻域）、距离阈值</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">邻接矩阵稀疏，边数约为格位数的 2 倍（边界少）</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">邻接定义改变，模型结论随之改变，须与业务机制一致</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：一元势（局部证据）</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">做法：任一判别模型输出分档概率，取负对数作为势</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">势的含义：只用本格位特征时，该标签的“不合意程度”</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">特征：客流潜力、可见性、竞品密度、动线可达性</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">一元势单独最优即逐格独立预测，是平滑前的基线</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#1D4ED8">模块三：二元势与平滑先验</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">Potts 势：相邻标签相同记 0，不同记权重 β</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">等价写法：β 乘以相邻不一致的边数</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">作用：把“空间连续”这一先验写进能量，而非写进特征</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">变体：按距离衰减、按客流强度加权、异类边设不同代价</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：能量、温度与全局分布</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">总能量 = 一元势之和 + β × 不一致边数</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">吉布斯分布：概率与能量指数成反比，温度控制陡峭程度</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">归一化常数要对全部配置求和，规模随格位数指数增长</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">因此实际计算绕开归一化，只比较能量或做局部采样</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：推断算法与决策输出</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">精确推断：格位少、标签少时可枚举或做图割（二值、次模势有全局最优）</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">近似推断：迭代条件模式 ICM 逐点贪心下降，快但易陷局部极小；吉布斯采样给边缘概率；平均场用独立分布逼近</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">决策输出：每个格位的分档标签，或该格位取高档的后验概率</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">体检指标：留出格位精度、邻接一致率、翻动格位数与翻动方向</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：36 格位网格上平滑前后的精度、翻动与过平滑拐点</span>
+      <span class="fig-q">核心问题：<b>同一实例上无向图模型的真实输出与权重敏感性</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="191" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：6×6 网格实例设置</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">格位 N = 36，4-邻域边数 E = 60，平均度 3.33</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">度分布：角格位 2 度×4，边格位 3 度×16，内部 4 度×16</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">标签：转化率分档，低 0 / 高 1，真值高档占 0.556</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">划分：偶数列 18 格训练，奇数列 18 格留出验证</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">一元势由逻辑回归给出，固定随机种子 42</text><rect x="650" y="55" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：独立预测与平滑后对比（实算）</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">逐格独立：留出精度 0.833，全体 0.861，错分 5 格</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">MRF β=0.5：留出精度 0.889，全体 0.917，错分 3 格</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">翻动 2 个格位（#12、#25），两个都翻对，无一翻错</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">邻接一致率：真值 0.633，独立 0.583，MRF 0.633</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">平滑把孤立错判并回邻域，且未损伤正确格位</text><rect x="30" y="300" width="600" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">计算三：权重扫描与过平滑（实算）</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">β=0：留出 0.833（即不平滑的基线）</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">β=1.0：0.833，翻动 4 格；β=1.5：0.778，翻动 6 格</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">β=2.0：0.722，翻动 8 格；β=3.0：0.778，错分 8 格</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">β=3.0 邻接一致率 0.800，已超过真值 0.633</text>
+<text x="46" y="463" font-size="13" fill="#1E293B">一致率超过数据本身水平，即过平滑的明确信号</text><rect x="650" y="300" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算四：推断算法与连续场谱（实算）</text>
+<text x="666" y="363" font-size="13" fill="#1E293B">ICM β=0.5：留出 0.889；吉布斯采样：0.889</text>
+<text x="666" y="388" font-size="13" fill="#1E293B">平均场 β=0.5：0.833，边缘均值 0.568，低于采样法</text>
+<text x="666" y="413" font-size="13" fill="#1E293B">图拉普拉斯秩 35（N=36），最小特征值 0，不可直接求逆</text>
+<text x="666" y="438" font-size="13" fill="#1E293B">次小特征值 0.268 决定平滑传播速度，最大 7.464</text>
+<text x="666" y="463" font-size="13" fill="#1E293B">加对角项 τ=0.1 后可逆，条件数 75.6；τ=0.01 升至 747.4</text><rect x="30" y="520" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="547" font-size="13.5" font-weight="700" fill="#0F766E">读数口径：平滑收益必须与代价一起报</text>
+<text x="46" y="583" font-size="13" fill="#1E293B">收益口径：报留出精度提升（0.833→0.889）时，同时报翻动数（2）与翻对/翻错（2/0），只报精度无法判断机制</text>
+<text x="46" y="608" font-size="13" fill="#1E293B">代价口径：报最优权重与过平滑拐点（β 从 1.5 起留出精度下滑），权重由验证集选定，不得用全量拟合结果倒推</text>
+<text x="46" y="633" font-size="13" fill="#1E293B">一致率口径：邻接一致率超过真值水平说明模型在制造一致性，而非复现结构；该指标须与真值同尺度比较</text>
+<text x="46" y="658" font-size="13" fill="#1E293B">算法口径：ICM 与采样法在本例持平，但 ICM 结果依赖初值与遍历顺序，报告须写明初值来源</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>吉布斯分布、局部马尔可夫性、连续场奇异精度与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">能量与吉布斯分布</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">E(x) = Σᵢ φᵢ(xᵢ) + Σ(i,j)∈E ψij(xi,xj)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">P(x) = exp(−E(x)) / Z，Z = Σ 全部配置 exp(−E)</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">Potts 二元势：ψij = β·[xi ≠ xj]</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">标签二值、势次模时，图割可求全局最优</text><rect x="650" y="55" width="600" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">局部马尔可夫性与马尔可夫毯</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">局部马尔可夫性：给定邻居，该点与其余全部点条件独立</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">等价式：某点的条件分布只依赖其直接邻居</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">这是一元势与二元势可局部叠加计算的前提</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">马尔可夫毯：无向图下即直接邻居集合</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">Hammersley-Clifford：正分布满足无向马尔可夫性，必可写成团势乘积</text><rect x="30" y="284" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="311" font-size="13.5" font-weight="700" fill="#B45309">连续空间随机场：ICAR 与 CAR</text>
+<text x="46" y="347" font-size="13" fill="#1E293B">ICAR：精度矩阵取图拉普拉斯 Q = D − W，刻画相邻区域取值相近</text>
+<text x="46" y="372" font-size="13" fill="#1E293B">Q 奇异（秩 N−1，最小特征值 0），须加 τI 或和为零约束才可逆</text>
+<text x="46" y="397" font-size="13" fill="#1E293B">本例 τ=0.1 时条件数 75.6；τ 越小越接近奇异，数值越不稳</text>
+<text x="46" y="422" font-size="13" fill="#1E293B">连续场输出均值与区间，离散场输出分档标签，二者可叠加使用</text><rect x="650" y="284" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="311" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="666" y="347" font-size="13" fill="#1E293B">权重当精度旋钮：一味调大 β，真实突变被抹平，留出精度反降</text>
+<text x="666" y="372" font-size="13" fill="#1E293B">邻接凭习惯：邻接矩阵与业务机制不符，平滑方向即错</text>
+<text x="666" y="397" font-size="13" fill="#1E293B">只看精度：不报翻动数与一致率，无法区分复现结构与制造一致</text>
+<text x="666" y="422" font-size="13" fill="#1E293B">平滑替代因果：空间平滑改善的是估计稳定性，不产生干预效应</text><rect x="30" y="490" width="1220" height="150" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="517" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接：H 概率与不确定性学习的路线</text>
+<text x="46" y="551" font-size="11" fill="#1E293B">第 76 期：贝叶斯网络与条件独立，有向无环图 + 局部条件概率 + d-分离</text>
+<text x="46" y="572" font-size="11" fill="#1E293B">第 77 期：马尔可夫随机场与空间随机场，无向图 + 邻域约束 + 全局能量最小化</text>
+<text x="46" y="593" font-size="11" fill="#1E293B">第 78 期：HMM 与状态空间模型，把邻域约束换成时间上的状态转移</text>
+<text x="46" y="614" font-size="11" fill="#1E293B">后续：变分推断、贝叶斯深度学习、高斯过程、共形预测，逐层走向不确定性量化</text><rect x="30" y="656" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="683" font-size="13.5" font-weight="700" fill="#15803D">下一期：第 78 期 HMM 与状态空间模型</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
