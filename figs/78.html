@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HMM 与状态空间模型 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>HMM 与状态空间模型 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：单店 24 个月的到店成交转化率序列，隐藏状态为转化率档位（低/中/高），第 13 个月发生空间改造，状态整体上移一档；业态含标准店、快取店、精品店，区位含社区店、写字楼店、商圈店。口径声明：状态序列、似然、精度、RMSE 均由 Python 实算（固定种子 42），转移矩阵与发射参数为教学设定值；HMM 刻画状态的时序转移与观测生成，不直接给出干预效应结论。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：隐藏状态 → 转移 → 发射 → 前向后向 → 三种决策</span>
+      <span class="fig-q">核心问题：<b>时序状态模型如何把噪声观测还原成可解释的经营状态序列</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">① 隐藏状态</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">状态不可直接观测</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">转化率分为低中高三档</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">档位是经营状态的代理</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">状态数须事先指定</text><line x1="252" y1="155" x2="276" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="278" y="55" width="220" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="294" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 转移概率</text>
+<text x="294" y="118" font-size="13" fill="#1E293B">本月档位只依赖上月档位</text>
+<text x="294" y="143" font-size="13" fill="#1E293B">转移矩阵逐行归一</text>
+<text x="294" y="168" font-size="13" fill="#1E293B">对角线决定平均驻留期</text>
+<text x="294" y="193" font-size="13" fill="#1E293B">改造等事件改变转移</text><line x1="500" y1="155" x2="524" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="526" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="542" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 发射概率</text>
+<text x="542" y="118" font-size="13" fill="#1E293B">给定档位生成观测值</text>
+<text x="542" y="143" font-size="13" fill="#1E293B">高斯或离散分布均可</text>
+<text x="542" y="168" font-size="13" fill="#1E293B">观测噪声决定可分性</text>
+<text x="542" y="193" font-size="13" fill="#1E293B">同档位观测可重叠</text><line x1="748" y1="155" x2="772" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="774" y="55" width="220" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="790" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 前向与后向</text>
+<text x="790" y="118" font-size="13" fill="#1E293B">前向累积历史证据</text>
+<text x="790" y="143" font-size="13" fill="#1E293B">后向累积未来证据</text>
+<text x="790" y="168" font-size="13" fill="#1E293B">两者相乘得平滑后验</text>
+<text x="790" y="193" font-size="13" fill="#1E293B">归一化因子给似然</text><line x1="996" y1="155" x2="1020" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="1022" y="55" width="220" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1038" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 三种决策</text>
+<text x="1038" y="118" font-size="13" fill="#1E293B">滤波：只用当期及以前</text>
+<text x="1038" y="143" font-size="13" fill="#1E293B">平滑：用整段序列</text>
+<text x="1038" y="168" font-size="13" fill="#1E293B">解码：求最可能整条路径</text>
+<text x="1038" y="193" font-size="13" fill="#1E293B">三者目标不同不可互换</text><rect x="30" y="285" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：时序状态模型回答什么、不回答什么</text>
+<text x="46" y="348" font-size="13" fill="#1E293B">它回答：给定转移与发射规律，某月处于各档位的概率是多少，以及整段序列最可能的档位路径是哪一条</text>
+<text x="46" y="373" font-size="13" fill="#1E293B">它不回答：档位为什么变化。转移矩阵只是描述变化的统计规律，空间改造、竞品进入等事件须作为外生变量另行建模</text>
+<text x="46" y="398" font-size="13" fill="#1E293B">与第 77 期的差别：上一期用无向图的邻域约束表达空间连续性，本期用有向链的状态转移表达时间连续性，结构从空间邻接换成时间邻接</text>
+<text x="46" y="423" font-size="13" fill="#1E293B">模型形态：状态集合 + 转移矩阵 + 发射分布 + 初始分布；参数可由领域知识设定，也可用 EM 从数据估计</text><rect x="30" y="500" width="1220" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化率为什么要按状态序列建模</text>
+<text x="46" y="563" font-size="13" fill="#1E293B">观测噪声大：单月转化率受天气、促销、节假日扰动，直接按当月读数判档位，误判率高且月度之间跳变不合理</text>
+<text x="46" y="588" font-size="13" fill="#1E293B">状态有惯性：门店经营状态通常持续数月，档位不会逐月随机跳；转移矩阵把这一惯性写成可估计的参数</text>
+<text x="46" y="613" font-size="13" fill="#1E293B">两种用途要分开：做当月运营决策只能用滤波（不能看未来），做复盘归因可以用平滑（可用整段证据）</text>
+<text x="46" y="638" font-size="13" fill="#1E293B">事件要单独进模型：空间改造、陈列调整属于状态转移的外生驱动，应进入转移概率或作为协变量，而不是塞进发射噪声</text>
+<text x="46" y="663" font-size="13" fill="#1E293B">读数口径：报告精度时必须说明是滤波还是平滑，两者的精度不可比；用平滑精度评估上线效果会系统性高估</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：状态与转移、发射、前后向递推、三种推断目标</span>
+      <span class="fig-q">核心问题：<b>状态、参数与推断目标在时序模型里各自承担什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块一：状态定义与离散化</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">状态：低档 12%、中档 18%、高档 26% 三档转化率</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">状态数决定模型容量：太少抹平差异，太多不可辨识</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">状态可由业务阈值切分，也可由数据聚类得到</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">状态语义须固定并可解释，否则后验无法用于决策</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块二：转移矩阵与驻留时间</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">转移矩阵 A：第 i 行第 j 列 = 由档位 i 转至 j 的概率</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">平均驻留月数 = 1/(1−Aᵢᵢ)；本例对角线 0.86/0.80/0.84</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">对应驻留 7.14 / 5.00 / 6.25 个月，与门店经营常识一致</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">外生事件（改造、竞品）通过改写转移行或加协变量引入</text><rect x="30" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块三：发射模型</text>
+<text x="46" y="353" font-size="13" fill="#1E293B">离散：给定档位下的观测取值概率表，适合分档计数</text>
+<text x="46" y="378" font-size="13" fill="#1E293B">连续：高斯发射，均值=档位真实转化率，标准差=观测噪声</text>
+<text x="46" y="403" font-size="13" fill="#1E293B">噪声越大档位越难分：本例档位间距 6 个百分点，噪声 5 个百分点</text>
+<text x="46" y="428" font-size="13" fill="#1E293B">发射假设错误会系统性扭曲后验，须做残差与覆盖检查</text><rect x="650" y="290" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="317" font-size="13.5" font-weight="700" fill="#B45309">模块四：前向-后向与尺度</text>
+<text x="666" y="353" font-size="13" fill="#1E293B">前向 α：截至当期观测与当期档位的联合概率（未归一）</text>
+<text x="666" y="378" font-size="13" fill="#1E293B">后向 β：当期档位之后全部观测的条件概率</text>
+<text x="666" y="403" font-size="13" fill="#1E293B">逐步归一化避免下溢，归一化因子连乘即序列似然</text>
+<text x="666" y="428" font-size="13" fill="#1E293B">复杂度 O(T·K²)，与序列长度线性、与状态数平方</text><rect x="30" y="518" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="545" font-size="13.5" font-weight="700" fill="#0F766E">模块五：三种推断目标与参数学习</text>
+<text x="46" y="581" font-size="13" fill="#1E293B">滤波：给定截至 t 的观测求当期档位后验，只能用于在线决策，天然滞后于突变</text>
+<text x="46" y="606" font-size="13" fill="#1E293B">平滑：给定整段观测求各期后验，可修正滞后，但用了未来信息，不能用于当期决策</text>
+<text x="46" y="631" font-size="13" fill="#1E293B">解码（Viterbi）：求整条路径联合概率最大，与逐期后验最大不是同一目标，结果可不同</text>
+<text x="46" y="656" font-size="13" fill="#1E293B">参数学习（Baum-Welch/EM）：E 步算后验，M 步更新转移与发射；只能保证局部最优，须固定初始化并报收敛</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：24 个月序列上直判、滤波、平滑、解码的精度差</span>
+      <span class="fig-q">核心问题：<b>同一实例上三种推断目标的真实输出与参数学习结果</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="240" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：24 个月单店实例设置</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">序列长度 T = 24，状态数 K = 3</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">发射：高斯，均值 12%/18%/26%</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">观测噪声 5.0/5.2/5.5 个百分点</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">转移对角 0.86/0.80/0.84</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">初始分布 0.60/0.30/0.10</text>
+<text x="46" y="243" font-size="13" fill="#1E293B">第 13 月空间改造，中档跳高档</text>
+<text x="46" y="268" font-size="13" fill="#1E293B">真值：低 6 月 → 中 6 月 → 高 7 月 → 中 5 月</text><rect x="650" y="55" width="600" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#15803D">计算二：四种判读方式的精度（实算）</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">观测直判（取最近均值档位）：0.750，错 6 个月</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">滤波（只用当期及以前）：0.875，错 3 个月（第 1、9、20 月）</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">平滑（用整段证据）：0.958，错 1 个月（第 6 月）</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">Viterbi 整条路径解码：1.000，24 个月全对</text>
+<text x="666" y="218" font-size="13" fill="#1E293B">逐期后验最大与全局路径最优不等价，本例差 1 个月</text><rect x="30" y="300" width="600" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算三：关键月份的后验差异（实算）</text>
+<text x="46" y="363" font-size="13" fill="#1E293B">第 1 月：滤波 0.470 低 / 0.477 中，几近平局而误判为中</text>
+<text x="46" y="388" font-size="13" fill="#1E293B">同月平滑后：0.815 低 / 0.181 中，早期歧义被后续证据消解</text>
+<text x="46" y="413" font-size="13" fill="#1E293B">第 9 月：观测 29.14% 尖峰，滤波判高档 0.661</text>
+<text x="46" y="438" font-size="13" fill="#1E293B">同月平滑后：中档 0.679，单月尖峰被解释为噪声</text>
+<text x="46" y="463" font-size="13" fill="#1E293B">后验最大概率均值：滤波 0.761，平滑 0.838</text><rect x="650" y="300" width="600" height="181" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="666" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算四：参数学习与连续状态空间（实算）</text>
+<text x="666" y="362" font-size="12" fill="#1E293B">Baum-Welch 六轮：似然 22.21 → 39.26，提升 17.05</text>
+<text x="666" y="385" font-size="12" fill="#1E293B">前两轮增量 14.17 与 1.39，之后每轮不足 1，收敛变慢</text>
+<text x="666" y="408" font-size="12" fill="#1E293B">学到均值 12.67 / 18.41 / 26.62%，接近设定值 12/18/26</text>
+<text x="666" y="431" font-size="12" fill="#1E293B">学到噪声 2.08 / 2.05 / 4.36 个百分点，明显低于真实 5 个百分点</text>
+<text x="666" y="454" font-size="12" fill="#1E293B">Kalman 一维：观测 RMSE 3.895% → 滤波后 2.785%，增益 0.476</text><rect x="30" y="520" width="1220" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="547" font-size="13.5" font-weight="700" fill="#0F766E">读数口径：三种精度不可混用</text>
+<text x="46" y="583" font-size="13" fill="#1E293B">滤波口径：可用于评估上线效果，因为它只用到当期可得信息；本例 0.875</text>
+<text x="46" y="608" font-size="13" fill="#1E293B">平滑口径：只能用于复盘与归因，因为它用了未来观测；拿它当上线指标会高估 8 个百分点以上（0.958 vs 0.875）</text>
+<text x="46" y="633" font-size="13" fill="#1E293B">解码口径：Viterbi 给整条路径最优，逐月后验最大给逐点最优；对外报告须注明是哪一种（本例 1.000 vs 0.958）</text>
+<text x="46" y="658" font-size="13" fill="#1E293B">方差口径：EM 学到的发射标准差低于真实值，说明模型把部分观测波动解释为状态切换；方差欠估会让后验过度自信</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>前后向递推、两种“最优”、Kalman 增益与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="55" width="600" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="82" font-size="13.5" font-weight="700" fill="#B45309">前向、后向与平滑递推</text>
+<text x="46" y="118" font-size="13" fill="#1E293B">α₁(i) = πᵢ·bᵢ(y₁)</text>
+<text x="46" y="143" font-size="13" fill="#1E293B">αₜ(j) = bⱼ(yₜ)·Σᵢ αₜ₋₁(i)·Aᵢⱼ</text>
+<text x="46" y="168" font-size="13" fill="#1E293B">βₜ(i) = Σⱼ Aᵢⱼ·bⱼ(yₜ₊₁)·βₜ₊₁(j)</text>
+<text x="46" y="193" font-size="13" fill="#1E293B">γₜ(i) ∝ αₜ(i)·βₜ(i)，即平滑后验</text>
+<text x="46" y="218" font-size="13" fill="#1E293B">序列似然 = Πₜ cₜ，cₜ 为归一化因子</text><rect x="650" y="55" width="600" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="666" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">Viterbi 与“最优”的两种含义</text>
+<text x="666" y="118" font-size="13" fill="#1E293B">δₜ(j) = maxᵢ[δₜ₋₁(i)·Aᵢⱼ]·bⱼ(yₜ)，回溯得整条路径</text>
+<text x="666" y="143" font-size="13" fill="#1E293B">路径最优：整条序列联合概率最大</text>
+<text x="666" y="168" font-size="13" fill="#1E293B">边缘最优：每个时刻单独取后验最大的档位</text>
+<text x="666" y="193" font-size="13" fill="#1E293B">二者一般不等价；本例路径 24/24 全对，边缘 23/24</text><rect x="30" y="284" width="600" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="311" font-size="13.5" font-weight="700" fill="#B45309">连续状态空间：Kalman 的预测与更新</text>
+<text x="46" y="347" font-size="13" fill="#1E293B">状态方程 xₜ = xₜ₋₁ + w，观测方程 yₜ = xₜ + v</text>
+<text x="46" y="372" font-size="13" fill="#1E293B">预测：均值不变，方差加状态噪声 Q</text>
+<text x="46" y="397" font-size="13" fill="#1E293B">更新：增益 K = P/(P+R)，按噪声比修正</text>
+<text x="46" y="422" font-size="13" fill="#1E293B">本例 K = 0.476，与 √Q/(√Q+√R) 一致；RMSE 降 28.5%</text><rect x="650" y="284" width="600" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="666" y="311" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="666" y="347" font-size="13" fill="#1E293B">用平滑精度报上线效果：用了未来观测，指标虚高</text>
+<text x="666" y="372" font-size="13" fill="#1E293B">滤波当平滑用：突变月份必然滞后，误判被当成异常波动</text>
+<text x="666" y="397" font-size="13" fill="#1E293B">状态数随意加：可辨识性下降，后验集中在少数几档</text>
+<text x="666" y="422" font-size="13" fill="#1E293B">事件混进噪声：改造、竞品等写入发射方差，模型越学越糊</text><rect x="30" y="490" width="1220" height="150" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="517" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接：H 概率与不确定性学习的路线</text>
+<text x="46" y="551" font-size="11" fill="#1E293B">第 76 期：贝叶斯网络与条件独立，有向无环图 + 局部条件概率 + d-分离</text>
+<text x="46" y="572" font-size="11" fill="#1E293B">第 77 期：马尔可夫随机场与空间随机场，无向图 + 邻域约束 + 全局能量最小化</text>
+<text x="46" y="593" font-size="11" fill="#1E293B">第 78 期：HMM 与状态空间模型，链式状态转移 + 前后向递推 + 三种推断目标</text>
+<text x="46" y="614" font-size="11" fill="#1E293B">第 79 期：变分推断直觉，当精确后验算不出来时用什么替代</text><rect x="30" y="656" width="1220" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="683" font-size="13.5" font-weight="700" fill="#15803D">下一期：第 79 期 变分推断直觉：为什么用近似后验</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
