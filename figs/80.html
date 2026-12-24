@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贝叶斯深度学习与权重不确定性 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>贝叶斯深度学习与权重不确定性 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：520 家门店，特征为距最近竞品距离、营业面积、写字楼客群指数、商圈客群指数，真值函数含面积二次项与写字楼乘商圈交互项，观测噪声 2.5 个百分点；区位含社区店、写字楼店、商圈店，业态含标准店、快取店、精品店。口径声明：全部数值由 Python 实算（numpy，固定种子 42），网络为 4-12-1 tanh 单隐层、Adam、权重衰减 1e-3、按验证集早停；深度集成 M=10（换初始化 + bootstrap）；移位集分中等偏移（竞品 3.2-4.2km、面积 270-340 平米）与远端偏移（4.5-7.0km、380-560 平米）。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：权重后验 → 造样本 → 均值方差 → 决策</span>
+      <span class="fig-q">核心问题：<b>把不可解的权重积分换成有限个网络样本时，每一步换来与放弃了什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 目标：权重的后验</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">把网络每层权重当随机变量</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">先验刻画「哪种网络先合理」</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">数据把先验更新成后验</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">预测要对权重积掉</text><line x1="240" y1="155" x2="262" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="264" y="55" width="214" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="280" y="82" font-size="13.5" font-weight="700" fill="#B91C1C">② 后验不可解</text>
+<text x="280" y="118" font-size="13" fill="#1E293B">权重维数几万到几亿</text>
+<text x="280" y="143" font-size="13" fill="#1E293B">似然高度非共轭</text>
+<text x="280" y="168" font-size="13" fill="#1E293B">积分无闭式、网格不可能</text>
+<text x="280" y="193" font-size="13" fill="#1E293B">精确解只能靠 MCMC</text><line x1="480" y1="155" x2="502" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="504" y="55" width="214" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="520" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 造权重样本</text>
+<text x="520" y="118" font-size="13" fill="#1E293B">不求解分布，只造样本</text>
+<text x="520" y="143" font-size="13" fill="#1E293B">掩码即变分采样</text>
+<text x="520" y="168" font-size="13" fill="#1E293B">轨迹点拟合局部高斯</text>
+<text x="520" y="193" font-size="13" fill="#1E293B">多个独立训练的网络</text><line x1="720" y1="155" x2="742" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="744" y="55" width="214" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="760" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 输出均值与方差</text>
+<text x="760" y="118" font-size="13" fill="#1E293B">样本均值即预测值</text>
+<text x="760" y="143" font-size="13" fill="#1E293B">样本离散度即认知不确定性</text>
+<text x="760" y="168" font-size="13" fill="#1E293B">再加一层观测噪声</text>
+<text x="760" y="193" font-size="13" fill="#1E293B">两者合成预测区间</text><line x1="960" y1="155" x2="982" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="984" y="55" width="218" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1000" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 决策动作</text>
+<text x="1000" y="118" font-size="13" fill="#1E293B">区间过宽则先补数据</text>
+<text x="1000" y="143" font-size="13" fill="#1E293B">方差高则转人工复核</text>
+<text x="1000" y="168" font-size="13" fill="#1E293B">偏移样本触发拒答</text>
+<text x="1000" y="193" font-size="13" fill="#1E293B">区间宽度进开店测算</text><rect x="24" y="285" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：贝叶斯深度学习回答什么、不回答什么</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">它回答：给定数据与先验，某个预测的不确定性有多大、其中多少来自权重、多少来自噪声，以及这个不确定性在遇到陌生输入时是否会自动变大</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">它不回答：先验是否正确。先验选错时，后验会自信地错，且方差不会报警；校准良好只说明方差与误差的量级匹配，不说明模型假设成立</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">与第 79 期的关系：上一期在 2 个系数上做近似后验，本期把同一件事扩到整网权重，参数量从 2 变成上万，于是只能用采样代替优化</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">与第 78 期的关系：HMM 的后验精确可算，前提是状态空间小且链式；深度网络两条都不满足，精确推断彻底失效</text><rect x="24" y="500" width="1178" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化率预测为什么需要权重不确定性</text>
+<text x="40" y="563" font-size="13" fill="#1E293B">点位判断需要区间：同一商圈店模型给出 21% 转化率，区间 [19.5, 22.5] 与 [12, 30] 对应完全不同的开店决策</text>
+<text x="40" y="588" font-size="13" fill="#1E293B">新市场必须能报警：训练集只有社区店与写字楼店，遇到超大面积的商圈旗舰店时，模型应当给出宽区间而不是照常自信</text>
+<text x="40" y="613" font-size="13" fill="#1E293B">不确定性可分派动作：噪声大说明该店本身波动大，应加观测频次；权重不确定性大说明样本不足，应补同类门店数据</text>
+<text x="40" y="638" font-size="13" fill="#1E293B">成本要对得上：深度集成要训练 M 次，MC Dropout 只要一次训练加 T 次前向，两者能给出的东西不同，不能等价替换</text>
+<text x="40" y="663" font-size="13" fill="#1E293B">读数口径：报告预测区间必须写明近似方式、集成规模 M 或前向次数 T、以及实测覆盖率，三者缺一不可</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：变分采样、局部高斯、深度集成、方差分解</span>
+      <span class="fig-q">核心问题：<b>三条路线各自近似了后验的哪一部分，代价与失效方式是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：MC Dropout 当作变分推断</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">把 dropout 掩码视为变分分布 q(w) 的采样</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">每个掩码对应一个子网络，等价于权重上的伯努利分布</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">训练一次，测试时保持 dropout 开，前向 T 次取均值方差</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">变分族被掩码结构锁死：因子化、单峰、尺度由丢弃率决定</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：局部高斯近似（SWAG / 拉普拉斯）</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">SWAG：用 SGD 轨迹末段的迭代点拟合高斯，均值加低秩协方差</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">拉普拉斯：在后验众数处用 Hessian 或 Fisher 做二阶展开</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">两者都只描述众点邻域，捕获不到多个解的分支</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">优点是有显式协方差，采样可控；缺点是要额外存轨迹或曲率</text><rect x="24" y="285" width="580" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#0F766E">模块三：深度集成</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">独立初始化 + 自助采样，训练 M 个同构网络</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">成员分歧即认知不确定性，无需假设后验形状</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">能覆盖多个解，故在分布偏移下通常更敏感</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">代价是 M 倍训练与 M 倍推理显存</text><rect x="620" y="285" width="582" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="636" y="312" font-size="13.5" font-weight="700" fill="#15803D">模块四：方差分解与验收</text>
+<text x="636" y="348" font-size="13" fill="#1E293B">总方差 = 权重方差项 + 噪声项，两项含义完全不同</text>
+<text x="636" y="373" font-size="13" fill="#1E293B">权重项大：样本不足，补数据可降；噪声项大：本质波动，补数据无用</text>
+<text x="636" y="398" font-size="13" fill="#1E293B">验收只看两件事：区间覆盖率是否达名义水平，方差是否随偏移单调上升</text>
+<text x="636" y="423" font-size="13" fill="#1E293B">不看损失，也不看单个预测的方差大小</text><rect x="24" y="512" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="539" font-size="13.5" font-weight="700" fill="#0F766E">模块五：三条路线的分工与代价</text>
+<text x="40" y="575" font-size="13" fill="#1E293B">MC Dropout：一次训练，T 次前向，成本最低；方差尺度由丢弃率任意决定，只能当排序信号，不能直接当区间</text>
+<text x="40" y="600" font-size="13" fill="#1E293B">局部高斯近似：一次训练加一次曲率估计，适合已在用 SGD 的大模型；多解场景会低估方差，需要与集成对照</text>
+<text x="40" y="625" font-size="13" fill="#1E293B">深度集成：M 倍成本，换取校准最好与偏移最敏感；工程上常取 M=5 到 M=10，再多收益递减</text>
+<text x="40" y="650" font-size="13" fill="#1E293B">选择原则：先问「方差要用来排序还是用来报区间」。只排序用 MC Dropout；要报区间必须做覆盖校准，否则用集成</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：方差随偏移上升、覆盖率对照、尺度失效三个实算结果</span>
+      <span class="fig-q">核心问题：<b>同一数据上三种做法的定量差距，以及方差能解释什么、不能解释什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="216" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：数据与网络设置（实算）</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">门店 520 家：训练 350 / 验证 80 / 测试 90</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">中等偏移 40 家：竞品 3.2-4.2km，面积 270-340</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">远端偏移 40 家：竞品 4.5-7.0km，面积 380-560</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">真值含面积二次项、写字楼乘商圈交互项</text>
+<text x="40" y="218" font-size="13" fill="#1E293B">观测噪声 2.5 个百分点，点估计 RMSE 2.46</text>
+<text x="40" y="243" font-size="13" fill="#1E293B">网络 4-12-1 tanh，Adam，权重衰减 1e-3</text><rect x="620" y="55" width="582" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：权重方差随偏移单调上升</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">噪声项 sd 估为 2.50，与真值 2.5 吻合</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">权重项 sd：分布内 0.80 → 中等 1.89 → 远端 2.37</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">权重项占方差比：10.2% → 38.1% → 49.3%</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">90% 区间总宽：8.7 → 10.4 → 11.5 个百分点</text>
+<text x="636" y="218" font-size="13" fill="#1E293B">对比：只加噪声项的区间在远端覆盖率仅 0.600</text>
+<text x="636" y="243" font-size="13" fill="#1E293B">结论：权重项是偏移检测的唯一有效信号</text><rect x="24" y="300" width="580" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算三：区间覆盖率（名义 90%）</text>
+<text x="40" y="363" font-size="13" fill="#1E293B">深度集成：0.900 / 0.925 / 0.750</text>
+<text x="40" y="388" font-size="13" fill="#1E293B">MC Dropout 丢弃率 0.10：0.222 / 0.300 / 0.150</text>
+<text x="40" y="413" font-size="13" fill="#1E293B">MC Dropout 丢弃率 0.30：0.267 / 0.350 / 0.150</text>
+<text x="40" y="438" font-size="13" fill="#1E293B">只给噪声项：0.889 / 0.900 / 0.600</text>
+<text x="40" y="463" font-size="13" fill="#1E293B">集成达标，MC Dropout 全线严重不足</text><rect x="620" y="300" width="582" height="191" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">计算四：方差排序有效但尺度无效</text>
+<text x="636" y="363" font-size="13" fill="#1E293B">MC Dropout 的 sd：分布内 0.37-0.44，远小于集成 0.80</text>
+<text x="636" y="388" font-size="13" fill="#1E293B">丢弃率 0.05 到 0.30：sd 0.44 到 1.02，随参数漂移</text>
+<text x="636" y="413" font-size="13" fill="#1E293B">同期 RMSE 几乎不变：2.33 到 2.37</text>
+<text x="636" y="438" font-size="13" fill="#1E293B">但偏移检测 AUROC 达 0.995 与 0.999</text>
+<text x="636" y="463" font-size="13" fill="#1E293B">判断：排序可用，绝对值不可用</text><rect x="24" y="520" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="547" font-size="13.5" font-weight="700" fill="#0F766E">读数口径：方差大不等于这一条预测就错</text>
+<text x="40" y="583" font-size="13" fill="#1E293B">分布内预测标准差与绝对误差的相关系数：集成 −0.089，MC Dropout −0.190，几乎无关</text>
+<text x="40" y="608" font-size="13" fill="#1E293B">原因：分布内的误差主要由观测噪声决定，噪声与权重不确定性相互独立，方差解释不了它</text>
+<text x="40" y="633" font-size="13" fill="#1E293B">方差回答的是「模型在这个位置有没有见过类似数据」，不是「这一条会不会错」</text>
+<text x="40" y="658" font-size="13" fill="#1E293B">工程含义：方差用于筛选与分流（拒答、复核、补数据），不能用于给单条预测标「可信度百分比」</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>方差分解、尺度失效的机理、样本量收敛与四条禁忌</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="181" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#B45309">预测分布与方差分解</text>
+<text x="40" y="117" font-size="12" fill="#1E293B">p(y*|x*,D) = E over w of p(y*|x*,w)</text>
+<text x="40" y="140" font-size="12" fill="#1E293B">总方差 = Var_w(E[y|w]) + E_w(Var[y|w])</text>
+<text x="40" y="163" font-size="12" fill="#1E293B">第一项是权重不确定性，第二项是观测噪声</text>
+<text x="40" y="186" font-size="12" fill="#1E293B">集成用成员间方差估第一项，用成员残差估第二项</text>
+<text x="40" y="209" font-size="12" fill="#1E293B">MC Dropout 两项混在一起，无法净分离</text><rect x="620" y="55" width="582" height="181" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">为什么 MC Dropout 的方差偏小</text>
+<text x="636" y="117" font-size="12" fill="#1E293B">伯努利掩码把权重后验限制为因子化分布</text>
+<text x="636" y="140" font-size="12" fill="#1E293B">因子化族无法表达权重间的相关，宽度被系统性压窄</text>
+<text x="636" y="163" font-size="12" fill="#1E293B">丢弃率 p 直接决定方差尺度，是旋钮不是超参</text>
+<text x="636" y="186" font-size="12" fill="#1E293B">p 调到覆盖率达标时，分布内区间会宽得失去分辨力</text>
+<text x="636" y="209" font-size="12" fill="#1E293B">故它只能给出相对顺序，不能给出绝对宽度</text><rect x="24" y="271" width="580" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="298" font-size="13.5" font-weight="700" fill="#B45309">样本量的两个收敛表（实算）</text>
+<text x="40" y="334" font-size="13" fill="#1E293B">前向次数 T：5 次低估 18.9%，10 次 9.8%</text>
+<text x="40" y="359" font-size="13" fill="#1E293B">T=20 仍低估 5.2%，T=50 为 2.4%，T=100 为 0.8%</text>
+<text x="40" y="384" font-size="13" fill="#1E293B">集成规模 M：子集平均 M=2 低估 18.4%，M=3 为 9.2%</text>
+<text x="40" y="409" font-size="13" fill="#1E293B">M=5 为 3.5%；M=2 的子集间范围 0.39 到 0.97</text>
+<text x="40" y="434" font-size="13" fill="#1E293B">结论：T 取 50 以上、M 取 5 以上，再增收益递减</text><rect x="620" y="271" width="582" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="298" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="636" y="334" font-size="13" fill="#1E293B">拿 MC Dropout 方差直接报区间：实测覆盖 0.22</text>
+<text x="636" y="359" font-size="13" fill="#1E293B">只报告噪声项：偏移样本覆盖掉到 0.60</text>
+<text x="636" y="384" font-size="13" fill="#1E293B">M 取 2 或 3 就上线：方差本身不稳定</text>
+<text x="636" y="409" font-size="13" fill="#1E293B">把高方差当成「这条预测错了」：两者几乎无关</text><rect x="24" y="484" width="1178" height="152" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="511" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接：H 概率与不确定性学习的路线</text>
+<text x="40" y="544" font-size="10" fill="#1E293B">第 76 期：贝叶斯网络，有向图 + 条件独立，离散变量上的精确推断</text>
+<text x="40" y="563" font-size="10" fill="#1E293B">第 77 期：马尔可夫随机场，无向图 + 邻域约束，能量最小化求 MAP</text>
+<text x="40" y="582" font-size="10" fill="#1E293B">第 78 期：HMM 与状态空间模型，链式结构 + 前后向递推，精确滤波</text>
+<text x="40" y="601" font-size="10" fill="#1E293B">第 79 期：变分推断，精确后验不可得时用优化换积分，代价是宽度与多峰</text>
+<text x="40" y="620" font-size="10" fill="#1E293B">第 80 期：本期把近似后验从 2 个系数扩到整网权重，用采样代替优化</text><rect x="24" y="650" width="1178" height="42" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="677" font-size="13.5" font-weight="700" fill="#15803D">下一期：第 81 期 高斯过程回归：概念与门店区间预测</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

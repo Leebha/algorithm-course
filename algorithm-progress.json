@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 79,
-  "current_day": 79,
-  "latest_title": "变分推断直觉：为什么用近似后验",
-  "latest_url": "https://leebha.com/figs/79.html",
-  "updated_at": "2026-12-24T02:07:26+08:00",
+  "published_lessons": 80,
+  "current_day": 80,
+  "latest_title": "贝叶斯深度学习与权重不确定性",
+  "latest_url": "https://leebha.com/figs/80.html",
+  "updated_at": "2026-12-25T02:15:32+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
