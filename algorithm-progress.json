@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 80,
-  "current_day": 80,
-  "latest_title": "贝叶斯深度学习与权重不确定性",
-  "latest_url": "https://leebha.com/figs/80.html",
-  "updated_at": "2026-12-25T02:15:32+08:00",
+  "published_lessons": 81,
+  "current_day": 81,
+  "latest_title": "高斯过程回归：概念与门店区间预测",
+  "latest_url": "https://leebha.com/figs/81.html",
+  "updated_at": "2026-12-26T02:21:11+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }

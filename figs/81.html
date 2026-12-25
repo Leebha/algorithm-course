@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>高斯过程回归：概念与门店区间预测 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>高斯过程回归：概念与门店区间预测 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：520 家门店，4 个特征为距最近竞品距离、营业面积、写字楼客群指数、商圈客群指数，真值函数含面积二次项与写字楼乘商圈交互项，观测噪声 2.5 个百分点；区位含社区店、写字楼店、商圈店，业态含标准店、快取店、精品店。口径声明：全部数值由 Python 实算（numpy 1.26 与 scipy 1.17，固定种子 42），核为 ARD-RBF 加白噪声，超参用 12 起点最大化对数边际似然；划分为训练 350、验证 80、测试 90，移位集为中等偏移 40 家（竞品 3.2 到 4.2 km、面积 270 到 340 平米）与远端偏移 40 家（4.5 到 7.0 km、380 到 560 平米）。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：函数当随机变量 → 核写先验 → 边际似然定参 → 解一次方程 → 两个数进决策</span>
+      <span class="fig-q">核心问题：<b>把「拟合一个函数」改写成「在高斯分布上做条件推断」时，每一步换来与放弃了什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 函数也是随机变量</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">函数值视为随机变量</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">任取有限个输入</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">联合分布是高斯的</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">推断退化为线性代数</text><line x1="240" y1="155" x2="262" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="264" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="280" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 核函数写先验</text>
+<text x="280" y="118" font-size="13" fill="#1E293B">核回答两点有多像</text>
+<text x="280" y="143" font-size="13" fill="#1E293B">越近则相关性越强</text>
+<text x="280" y="168" font-size="13" fill="#1E293B">近邻相似即此先验</text>
+<text x="280" y="193" font-size="13" fill="#1E293B">超参就是先验强度</text><line x1="480" y1="155" x2="502" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="504" y="55" width="214" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="520" y="82" font-size="13.5" font-weight="700" fill="#B45309">③ 边际似然定超参</text>
+<text x="520" y="118" font-size="13" fill="#1E293B">对数似然等于拟合项</text>
+<text x="520" y="143" font-size="13" fill="#1E293B">减去复杂度惩罚项</text>
+<text x="520" y="168" font-size="13" fill="#1E293B">一次优化定六个数</text>
+<text x="520" y="193" font-size="13" fill="#1E293B">多起点必须做</text><line x1="720" y1="155" x2="742" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="744" y="55" width="214" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="760" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 解一次方程</text>
+<text x="760" y="118" font-size="13" fill="#1E293B">分解核矩阵</text>
+<text x="760" y="143" font-size="13" fill="#1E293B">解出权重与余量</text>
+<text x="760" y="168" font-size="13" fill="#1E293B">均值即加权插值</text>
+<text x="760" y="193" font-size="13" fill="#1E293B">方差即余量平方和</text><line x1="960" y1="155" x2="982" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="984" y="55" width="218" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1000" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 两个数进决策</text>
+<text x="1000" y="118" font-size="13" fill="#1E293B">预测值加区间</text>
+<text x="1000" y="143" font-size="13" fill="#1E293B">宽则先补观测</text>
+<text x="1000" y="168" font-size="13" fill="#1E293B">空洞处自动报警</text>
+<text x="1000" y="193" font-size="13" fill="#1E293B">宽度进开店测算</text><rect x="24" y="285" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：高斯过程回归回答什么、不回答什么</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">它回答：给定数据与核，某个点位的预测值是多少、这个预测的区间有多宽，且区间宽度随「离已知门店多远」自动变化</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">它不回答：核假设对不对。平稳核只能表达「输入相近则输出相近」，写不出写字楼乘商圈的交互，这部分结构误差不会进方差</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">与第 80 期的关系：上一期用采样估方差，本期用闭式解算方差；前者方差无上界，后者方差被先验方差钉死</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">与第 84、85 期的关系：Kriging 就是把经纬度坐标塞进核函数的高斯过程，空间插值是它的特例，不是另一种方法</text><rect x="24" y="500" width="1178" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="527" font-size="13.5" font-weight="700" fill="#15803D">业务口径：门店转化率为什么需要闭式区间</text>
+<text x="40" y="563" font-size="13" fill="#1E293B">同一套数据，闭式区间可以逐店给出，不需要训练多个模型，也不需要抽样多次，结果可复现</text>
+<text x="40" y="588" font-size="13" fill="#1E293B">区间宽度直接对应「这个点位的判断有多可靠」，比单点预测值更适合进投决流程</text>
+<text x="40" y="613" font-size="13" fill="#1E293B">方差有上界这件事本身有业务含义：模型不会因为遇到陌生点位就报出荒唐的区间，最宽就是先验宽度</text>
+<text x="40" y="638" font-size="13" fill="#1E293B">本课实测的区间宽 8.38 个百分点，相对 22.5% 的均值已是正负 18.7%，说明单店判断的天花板由数据决定，不由模型决定</text>
+<text x="40" y="663" font-size="13" fill="#1E293B">读数口径：报告区间必须写明核形式、超参、是否含噪声项、以及实测覆盖率，四项缺一不可</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：核函数、边际似然、一次分解、方差结构、与集成的分工</span>
+      <span class="fig-q">核心问题：<b>五个部件各自承担哪一段推断，以及它们各自的代价与失效方式</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：核函数是先验的唯一载体</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">RBF：相似度按距离指数衰减，距离越远越不相关</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">ARD：每个维度一个长度尺度，可以分辨哪一维更关键</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">白噪声项：把观测抖动与函数抖动分开，两者含义不同</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">表达力上限：只能写相似则相关，写不出乘性交互</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#B45309">模块二：超参由边际似然定</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">对数边际似然 = 拟合项 减去 复杂度惩罚 log|K+σn²I|</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">惩罚项防的是核过窄：过窄会去插值训练点的噪声</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">共 6 个超参：4 个长度尺度、信号方差、噪声方差</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">平坦方向不可辨识，多起点是必需步骤而非优化</text><rect x="24" y="285" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#B45309">模块三：一次分解解决全部计算</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">分解 K+σn²I 为 L 乘 L 转置，代价 n 的三次方</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">解 Lα=y 得权重向量，预测均值即 k* 转置乘 α</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">解 Lv=k* 得余量向量，预测方差即 sf² 减 v 的平方和</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">分解只做一次，之后每个新点位只需 n 的平方</text><rect x="620" y="285" width="582" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="636" y="312" font-size="13.5" font-weight="700" fill="#0F766E">模块四：方差为什么有上界</text>
+<text x="636" y="348" font-size="13" fill="#1E293B">预测方差 = 先验方差 减去 已被数据解释的部分</text>
+<text x="636" y="373" font-size="13" fill="#1E293B">训练点附近余量趋零，只剩噪声项那一份</text>
+<text x="636" y="398" font-size="13" fill="#1E293B">远离数据处余量回到先验方差，不会再大</text>
+<text x="636" y="423" font-size="13" fill="#1E293B">结构上不可能发散，这是闭式的直接结果</text><rect x="24" y="512" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="539" font-size="13.5" font-weight="700" fill="#0F766E">模块五：与深度集成的分工边界</text>
+<text x="40" y="575" font-size="13" fill="#1E293B">GPR 给闭式，代价是 n 的三次方与平稳核假设；深度集成给近似，代价是 M 倍训练，换来任意网络结构</text>
+<text x="40" y="600" font-size="13" fill="#1E293B">GPR 的方差有上界且有解析形状；深度集成的方差无上界，远端可能大到失去分辨力</text>
+<text x="40" y="625" font-size="13" fill="#1E293B">GPR 的超参是 6 个数且可解释，神经网络的参数上万且不可解释，这个差别在需要向业务解释时是决定性的</text>
+<text x="40" y="650" font-size="13" fill="#1E293B">选择口径：n 在千级以内且需要解释与复现，用 GPR；n 上万或特征强交互，用集成；两者也可叠加，用 GP 给集成做代理</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：学到的长度尺度、三集合校准、两个坑、与集成的同划分对照</span>
+      <span class="fig-q">核心问题：<b>闭式方差在同一数据上的实际表现，以及它比采样法好在哪、差在哪</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="216" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：数据与设置（实算）</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">门店 520 家：训练 350、验证 80、测试 90</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">4 个特征：竞品距离、营业面积、写字楼、商圈</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">真值含面积二次项、写字楼乘商圈交互项</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">观测噪声 2.5 个百分点，训练集标准差 2.665</text>
+<text x="40" y="218" font-size="13" fill="#1E293B">核为 ARD-RBF 加白噪声，12 起点取最优</text>
+<text x="40" y="243" font-size="13" fill="#1E293B">对数边际似然 163.69，拟合约 45 秒</text><rect x="620" y="55" width="582" height="216" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#B45309">计算二：学到的长度尺度（先验的形状）</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">竞品距离 1.83 km：跨 1.8 km 才算换了商圈</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">面积 441 平米：几乎等于线性，无局部波动</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">写字楼指数 0.62：这一维变化最快，最敏感</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">商圈指数 385 到 1195：跨越三倍而似然相同</text>
+<text x="636" y="218" font-size="13" fill="#1E293B">信号标准差 1.256 个百分点，为训练集的 47%</text>
+<text x="636" y="243" font-size="13" fill="#1E293B">噪声 2.520 个百分点，真值 2.5</text><rect x="24" y="300" width="580" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="327" font-size="13.5" font-weight="700" fill="#15803D">计算三：三集合的预测与校准</text>
+<text x="40" y="363" font-size="13" fill="#1E293B">测试：RMSE 2.353，覆盖 0.889，区间宽 8.38</text>
+<text x="40" y="388" font-size="13" fill="#1E293B">中等偏移：2.569，覆盖 0.900，宽 8.36</text>
+<text x="40" y="413" font-size="13" fill="#1E293B">远端偏移：3.744，覆盖 0.750，宽 8.72</text>
+<text x="40" y="438" font-size="13" fill="#1E293B">函数项方差：0.359、0.322、0.796</text>
+<text x="40" y="463" font-size="13" fill="#1E293B">函数项占方差比：2.0%、1.6%、9.5%</text><rect x="620" y="300" width="582" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">计算四：两个必须记住的坑</text>
+<text x="636" y="363" font-size="13" fill="#1E293B">只报函数项方差：覆盖率塌到 0.200 与 0.100</text>
+<text x="636" y="388" font-size="13" fill="#1E293B">噪声项估小：区间被压窄，覆盖率 0.656</text>
+<text x="636" y="413" font-size="13" fill="#1E293B">退化吸引子：长度尺度塌到 0.05 km、0.02</text>
+<text x="636" y="438" font-size="13" fill="#1E293B">该退化点的边际似然 172.60，反而更差</text><rect x="24" y="520" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="547" font-size="13.5" font-weight="700" fill="#0F766E">计算五：同划分的神经网络对照（10 成员集成）</text>
+<text x="40" y="583" font-size="13" fill="#1E293B">测试集：点估计 RMSE 2.321、集成 2.311、覆盖 0.856、宽 6.83；GPR 为 2.353、0.889、8.38</text>
+<text x="40" y="608" font-size="13" fill="#1E293B">中等偏移：集成 2.681、覆盖 0.825；GPR 为 2.569、0.900，GPR 在这一档更准也更校准</text>
+<text x="40" y="633" font-size="13" fill="#1E293B">远端偏移：集成 3.085、覆盖 0.800；GPR 为 3.744、0.750，GPR 外推回到先验均值，偏差更大</text>
+<text x="40" y="658" font-size="13" fill="#1E293B">结论：GPR 在数据覆盖区内占优且可复现，超出覆盖区时它诚实但保守，神经网络激进但方差没有上界</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>闭式两式、交互写不进的机理、多期观测的窄化效果、四条禁忌与成本</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#B45309">预测的两个式子（闭式）</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">均值 = k* 转置 乘 (K+σn²I) 的逆 乘 y</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">方差 = σf² − k* 转置 乘 (K+σn²I) 的逆 乘 k*</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">方差下界为零，上界为先验方差 σf²</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">预测区间要在方差上加 σn²，然后乘 1.645</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">为什么交互写不进核</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">平稳核只依赖输入之差，属于平移不变先验</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">写字楼乘商圈的效应依赖两个坐标的乘积</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">核无法表达这种乘性结构，只能把其中一维压平</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">实测表现：商圈维长度尺度被推到 385 以上</text><rect x="24" y="255" width="580" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="282" font-size="13.5" font-weight="700" fill="#15803D">唯一能窄化区间的动作：多期观测</text>
+<text x="40" y="318" font-size="13" fill="#1E293B">单期观测：噪声估 2.439，RMSE 2.489，宽 8.27</text>
+<text x="40" y="343" font-size="13" fill="#1E293B">四期均值：噪声估 1.203，RMSE 1.066，宽 3.99</text>
+<text x="40" y="368" font-size="13" fill="#1E293B">同一核、同一超参、同一模型，只是把每店观测平均</text>
+<text x="40" y="393" font-size="13" fill="#1E293B">结论：本数据上区间由噪声主导，换模型无用</text><rect x="620" y="255" width="582" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="282" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="636" y="318" font-size="13" fill="#1E293B">拿函数项方差当预测区间：覆盖只有 0.20</text>
+<text x="636" y="343" font-size="13" fill="#1E293B">把长度尺度读成因果尺度：它在平坦方向不可辨识</text>
+<text x="636" y="368" font-size="13" fill="#1E293B">单起点优化就上线：容易掉进插值型退化解</text>
+<text x="636" y="393" font-size="13" fill="#1E293B">n 上万还硬用 GPR：分解成本按三次方涨</text><rect x="24" y="455" width="1178" height="129" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="482" font-size="13.5" font-weight="700" fill="#B45309">立方成本（单次分解，纯 numpy 与 scipy 实测）</text>
+<text x="40" y="516" font-size="11" fill="#1E293B">n=350：分解 0.003 秒、核矩阵 1.0 MB；n=700：0.007 秒、3.9 MB；n=1400：0.028 秒、15.7 MB；n=2800：0.230 秒、62.7 MB</text>
+<text x="40" y="537" font-size="11" fill="#1E293B">n 每翻一倍，分解耗时约 4 到 8 倍，核矩阵内存 4 倍；200 点批量预测从 11 毫秒到 293 毫秒</text>
+<text x="40" y="558" font-size="11" fill="#1E293B">超参优化的开销是分解次数乘以上面的单价：12 起点约 45 秒，单起点约 3 秒，成本几乎全在定参而不在预测</text><rect x="24" y="600" width="1178" height="130" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="627" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接与下一期</text>
+<text x="40" y="660" font-size="10" fill="#1E293B">第 76 期贝叶斯网络、第 77 期马尔可夫随机场、第 78 期 HMM：离散或链式结构上的精确推断</text>
+<text x="40" y="679" font-size="10" fill="#1E293B">第 79 期变分推断、第 80 期贝叶斯深度学习：连续高维上不可解，只能用优化或采样换近似</text>
+<text x="40" y="698" font-size="10" fill="#1E293B">第 81 期本期：函数空间上的推断恰好可解，于是方差第一次变成闭式，且带硬上界</text>
+<text x="40" y="717" font-size="10" fill="#1E293B">第 82 期共形预测：不假设分布，只用残差排序给出覆盖率保证，与本期的参数化假设形成对照</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
