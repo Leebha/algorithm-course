@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>共形预测 Conformal Prediction 与可信区间 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>共形预测 Conformal Prediction 与可信区间 · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测：520 家门店，4 个特征为距最近竞品距离、营业面积、写字楼客群指数、商圈客群指数，真值函数与第 81 期一致（含面积二次项与写字楼乘商圈交互项），观测噪声 2.5 个百分点；划分为训练 330、校准 100、测试 90，移位集为中等偏移 40 家与远端偏移 40 家。口径声明：全部数值由 Python 实算（numpy 1.26 与 scikit-learn 1.4，梯度提升点模型 300 棵树、深度 3、学习率 0.05）；CQR 与异方差诊断各用独立随机划分（CQR 划分种子 7；异方差诊断 1200 家门店、训练 600、校准 300、测试 300）。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：预测器 → 留出校准集 → 不一致分数 → k 阶统计量 → 区间进决策</span>
+      <span class="fig-q">核心问题：<b>把「模型给的区间」换成「误差排序的区间」时，哪一步换来覆盖率证书、哪一步付出宽度</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 先有预测器</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">任意模型给点预测</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">不要求它正确</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">不要求假设分布</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">只要求能算误差</text><line x1="240" y1="155" x2="262" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="264" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="280" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 留出校准集</text>
+<text x="280" y="118" font-size="13" fill="#1E293B">不参与训练</text>
+<text x="280" y="143" font-size="13" fill="#1E293B">只用于量误差</text>
+<text x="280" y="168" font-size="13" fill="#1E293B">必须同分布</text>
+<text x="280" y="193" font-size="13" fill="#1E293B">家数决定精度</text><line x1="480" y1="155" x2="502" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="504" y="55" width="214" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="520" y="82" font-size="13.5" font-weight="700" fill="#0F766E">③ 算不一致分数</text>
+<text x="520" y="118" font-size="13" fill="#1E293B">绝对残差最简单</text>
+<text x="520" y="143" font-size="13" fill="#1E293B">也可归一化残差</text>
+<text x="520" y="168" font-size="13" fill="#1E293B">也可用分位区间</text>
+<text x="520" y="193" font-size="13" fill="#1E293B">分数越高越离谱</text><line x1="720" y1="155" x2="742" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="744" y="55" width="214" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="760" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 取 k 阶统计量</text>
+<text x="760" y="118" font-size="13" fill="#1E293B">用样本量与目标定 k</text>
+<text x="760" y="143" font-size="13" fill="#1E293B">n 加 1 再乘目标值</text>
+<text x="760" y="168" font-size="13" fill="#1E293B">向上取整即为 k</text>
+<text x="760" y="193" font-size="13" fill="#1E293B">取第 k 小的分数</text>
+<text x="760" y="218" font-size="13" fill="#1E293B">这一步修正有限样本</text><line x1="960" y1="155" x2="982" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="984" y="55" width="218" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1000" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 区间进决策</text>
+<text x="1000" y="118" font-size="13" fill="#1E293B">点预测加正负 q</text>
+<text x="1000" y="143" font-size="13" fill="#1E293B">不需要抽样</text>
+<text x="1000" y="168" font-size="13" fill="#1E293B">覆盖率有证书</text>
+<text x="1000" y="193" font-size="13" fill="#1E293B">只保边际不保条件</text><rect x="24" y="285" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：共形预测回答什么、不回答什么</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">它回答：给定任意一个预测器，能否把它包装成区间，使新样本落在区间内的频率不低于 1 减置信度</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">它不回答：条件覆盖。总体的九成不代表每类门店都九成，大噪声门店会被系统性漏掉</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">与第 81 期的关系：GP 的区间来自高斯与核的假设，共形的区间来自残差排序；前者条件好但假设硬</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">与第 80 期的关系：深度集成给的是模型以为的不确定度，共形给的是实测误差的经验分位，两者不能互换</text><rect x="24" y="502" width="1178" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="529" font-size="13.5" font-weight="700" fill="#15803D">业务口径：为什么门店转化率需要一张覆盖率证书</text>
+<text x="40" y="565" font-size="13" fill="#1E293B">校准集必须是没参与训练、且与新门店同分布的一批店；用训练集当校准集，残差偏小，覆盖必然不足</text>
+<text x="40" y="590" font-size="13" fill="#1E293B">区间宽度等于两倍 q，q 由残差的高分位决定，无法靠调参变窄：只能多期观测、换更好的点模型、或分组</text>
+<text x="40" y="615" font-size="13" fill="#1E293B">覆盖率的报告必须写明是哪一档：总体、某区位、某业态；不标就是虚假承诺，投决会一定会问这一句</text>
+<text x="40" y="640" font-size="13" fill="#1E293B">本课实测：520 家门店，q 等于 5.06，区间宽 10.13 个百分点，测试覆盖 0.933，远端偏移覆盖 0.875</text>
+<text x="40" y="665" font-size="13" fill="#1E293B">读法：这个区间直接对应「这家店我会错十个点以上」的概率上限，比单点预测更适合写进开店测算</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：交换性、分数设计、k 阶统计量、证书边界、与参数法的分工</span>
+      <span class="fig-q">核心问题：<b>五个部件各自承担哪一段保证，以及它们各自的失效条件</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：交换性是唯一的下注</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">交换性即样本次序无关，比独立同分布更弱</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">它保证训练点与测试点在校准分数上对称</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">一旦分布漂移，对称性破坏，证书立即作废</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">选址筛选后的样本、时间序列最常破这一条</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块二：分数怎么选</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">绝对残差：宽度恒定，最保守，也最好解释</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">归一化残差：除以局部尺度，宽度可随店变</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">CQR：先用分位模型给上下界，再校准缺口</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">分数设计决定区间形状，不改变覆盖率下界</text><rect x="24" y="285" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#B45309">模块三：k 阶统计量而非分位数</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">规则是取上整((n+1)乘(1减置信))得到的第 k 小</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">差别在有限样本：n 为 100 时 k 是 91，分位只到 90</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">下界 1 减置信来自秩的均匀性，不靠大数定律</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">n 越大 q 越小，收缩速度约为根号 n 的反比</text><rect x="620" y="285" width="582" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="312" font-size="13.5" font-weight="700" fill="#B45309">模块四：证书的强度与边界</text>
+<text x="636" y="348" font-size="13" fill="#1E293B">只保证边际：对所有样本平均，不是每个子群</text>
+<text x="636" y="373" font-size="13" fill="#1E293B">无分布假设：不需要高斯、不需要对称、不需独立</text>
+<text x="636" y="398" font-size="13" fill="#1E293B">有限样本成立：一百家校准也能用，不靠渐近</text>
+<text x="636" y="423" font-size="13" fill="#1E293B">无条件则假：可交换加干净校准集，缺一不可</text><rect x="24" y="512" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="539" font-size="13.5" font-weight="700" fill="#0F766E">模块五：与参数化区间的分工</text>
+<text x="40" y="575" font-size="13" fill="#1E293B">贝叶斯与 GP：区间有结构、能随离店距离变宽，代价是核与噪声假设，以及不可辨识的超参</text>
+<text x="40" y="600" font-size="13" fill="#1E293B">共形：几乎不依赖假设、可套在任意模型上，代价是宽度恒定、且需要一个干净校准集</text>
+<text x="40" y="625" font-size="13" fill="#1E293B">CQR 是混血：分位模型给形状，共形给校准，两头的好处都要，代价是两次训练加一次校准</text>
+<text x="40" y="650" font-size="13" fill="#1E293B">选择口径：要条件覆盖与形状，用参数法或分组共形；要免假设的证书，用共形；两者可叠加</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：主实验三集合、置信度与校准规模、CQR、异方差条件覆盖诊断</span>
+      <span class="fig-q">核心问题：<b>同一预测器加共形包装后，覆盖率、宽度、分组表现各是多少</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="216" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：数据与设置（实算）</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">门店 520 家：训练 330、校准 100、测试 90</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">4 个特征与真值函数沿用第 81 期口径</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">点模型为梯度提升，测试 RMSE 2.579</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">校准残差标准差 3.010，中位绝对值 1.888</text>
+<text x="40" y="218" font-size="13" fill="#1E293B">置信度 0.90，k 取 91，q 等于 5.064</text>
+<text x="40" y="243" font-size="13" fill="#1E293B">朴素分位数只给 4.551，差 0.513 个点</text><rect x="620" y="55" width="582" height="216" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#15803D">计算二：三集合 × 三种区间（覆盖 / 宽）</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">测试：共形 0.933 宽 10.13，分位 0.900 宽 9.10</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">测试：高斯假设 0.922 宽 9.90</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">中等偏移：共形 0.850，分位 0.775，高斯 0.825</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">远端偏移：共形 0.875，分位 0.850，高斯 0.875</text>
+<text x="636" y="218" font-size="13" fill="#1E293B">移位后共形掉到 0.850，交换性已被破坏</text>
+<text x="636" y="243" font-size="13" fill="#1E293B">远端单店最大残差 10.89，可错十个点以上</text><rect x="24" y="300" width="580" height="192" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="40" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">计算三：置信度与校准规模的扫描</text>
+<text x="40" y="361" font-size="11" fill="#1E293B">置信 0.80：q 3.775，宽 7.55，测试覆盖 0.822</text>
+<text x="40" y="382" font-size="11" fill="#1E293B">置信 0.90：q 5.064，宽 10.13，覆盖 0.933</text>
+<text x="40" y="403" font-size="11" fill="#1E293B">置信 0.95：q 6.993，宽 13.99，覆盖 1.000</text>
+<text x="40" y="424" font-size="11" fill="#1E293B">校准 20 家：覆盖均值 0.916，标准差 0.062</text>
+<text x="40" y="445" font-size="11" fill="#1E293B">校准 20 家的最差一次只有 0.644，两成抽样低于 0.9</text>
+<text x="40" y="466" font-size="11" fill="#1E293B">校准 80 家：均值 0.932，标准差 0.009，无一低于 0.9</text><rect x="620" y="300" width="582" height="192" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算四：CQR（另一随机划分）</text>
+<text x="636" y="361" font-size="11" fill="#1E293B">未校准的分位模型：覆盖 0.867，宽 7.90</text>
+<text x="636" y="382" font-size="11" fill="#1E293B">校准缺口 q 等于 1.058，区间整体加宽</text>
+<text x="636" y="403" font-size="11" fill="#1E293B">CQR 之后：覆盖 0.933，平均宽 10.02</text>
+<text x="636" y="424" font-size="11" fill="#1E293B">宽度分位：p10 8.18、中位 10.29、p90 11.50</text>
+<text x="636" y="445" font-size="11" fill="#1E293B">固定宽度共形：覆盖同为 0.933，宽 9.63</text>
+<text x="636" y="466" font-size="11" fill="#1E293B">同方差下自适应宽度没换来更窄，只是更贵</text><rect x="24" y="520" width="1178" height="171" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="547" font-size="13.5" font-weight="700" fill="#0F766E">计算五：异方差诊断（1200 家门店，噪声随营业面积从 0.8 升到 4.8）</text>
+<text x="40" y="581" font-size="11" fill="#1E293B">全局 q 6.54，总覆盖 0.897 达标；按业态分组：快取店 1.000、标准店 0.960、精品店 0.786</text>
+<text x="40" y="602" font-size="11" fill="#1E293B">精品店缺 11.4 个百分点，而它正是面积大、客群杂、最需要区间的店；快取店则白拿 13 个点的宽度</text>
+<text x="40" y="623" font-size="11" fill="#1E293B">按业态各自定 q 后：快取 0.933 宽 6.4、标准 0.879 宽 10.5、精品 0.865 宽 16.7，总体 0.853</text>
+<text x="40" y="644" font-size="11" fill="#1E293B">CQR 折中：总覆盖 0.903、精品店 0.857、平均宽 11.7，宽度 p10 6.6、p90 16.4</text>
+<text x="40" y="665" font-size="11" fill="#1E293B">结论：边际达标不等于有用。条件覆盖要靠分组，或让分数自带尺度；分组后每组样本少，波动仍在</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>证书怎么来、为什么只保边际、宽度代价、四条禁忌与阶段衔接</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#B45309">覆盖率证书的两行推导</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">关键量是秩：校准分数中比测试分数小的个数</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">交换性下，该秩在 1 到 n+1 上均匀分布</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">故秩不超过 k 的概率恰为 k 除以 n 加 1</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">取 k 为上整((n+1)(1减置信))，即得下界</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">为什么只保边际、不保条件</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">推导只对随机抽一个测试点求平均，不对子群</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">换成分组，秩的均匀性只在该组内部成立</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">全局 q 按混合分布定，大噪声组必然吃亏</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">要条件覆盖，必须分组校准，或让分数带尺度</text><rect x="24" y="255" width="580" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="282" font-size="13.5" font-weight="700" fill="#15803D">宽度的代价（与第 81 期同数据对照）</text>
+<text x="40" y="318" font-size="13" fill="#1E293B">81 期 GP：宽 8.38、覆盖 0.889，靠高斯与核假设</text>
+<text x="40" y="343" font-size="13" fill="#1E293B">本期共形：宽 10.13、覆盖 0.933，几乎不需假设</text>
+<text x="40" y="368" font-size="13" fill="#1E293B">多出的 1.75 个点宽度，就是不假设的价格</text>
+<text x="40" y="393" font-size="13" fill="#1E293B">要更窄：多期观测、更好点模型、或分组校准</text><rect x="620" y="255" width="582" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="282" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地禁忌</text>
+<text x="636" y="318" font-size="13" fill="#1E293B">拿训练集当校准集：残差偏小，覆盖系统性不足</text>
+<text x="636" y="343" font-size="13" fill="#1E293B">用分位数替 k 阶统计量：n 小时覆盖不足</text>
+<text x="636" y="368" font-size="13" fill="#1E293B">校准 20 家就上线：单次覆盖可能只有 0.644</text>
+<text x="636" y="393" font-size="13" fill="#1E293B">只报总体覆盖：分组可能差到 0.786</text><rect x="24" y="455" width="1178" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="482" font-size="13.5" font-weight="700" fill="#15803D">覆盖率与宽度的对照（同数据实算，置信度 0.90）</text>
+<text x="40" y="518" font-size="13" fill="#1E293B">共形 0.933 与宽 10.13；朴素分位 0.900 与宽 9.10；高斯 0.922 与宽 9.90；中等偏移对应 0.850、0.775、0.825</text>
+<text x="40" y="543" font-size="13" fill="#1E293B">宽度由残差高分位定死，无法靠调参压缩；覆盖率是可验证的承诺，宽度是必须付的账，两栏一起报才成立</text><rect x="24" y="600" width="1178" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="627" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接与下一期</text>
+<text x="40" y="661" font-size="11" fill="#1E293B">第 76 到 78 期：离散与链式结构上的精确推断；第 79 到 81 期：连续高维不可解，用优化或采样换近似</text>
+<text x="40" y="682" font-size="11" fill="#1E293B">第 81 期函数空间恰好可解，方差首次闭式；第 82 期本期把「必须假设分布」也拿掉，只用残差排序换证书</text>
+<text x="40" y="703" font-size="11" fill="#1E293B">第 83 期选修 MCMC：把第 79 期的近似换成采样，讲收敛诊断与代价；之后进入 I 阶段时空与跨尺度表示</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

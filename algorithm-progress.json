@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 102,
-  "published_lessons": 81,
-  "current_day": 81,
-  "latest_title": "高斯过程回归：概念与门店区间预测",
-  "latest_url": "https://leebha.com/figs/81.html",
-  "updated_at": "2026-12-26T02:21:11+08:00",
+  "published_lessons": 82,
+  "current_day": 82,
+  "latest_title": "共形预测 Conformal Prediction 与可信区间",
+  "latest_url": "https://leebha.com/figs/82.html",
+  "updated_at": "2026-12-27T02:17:22+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
