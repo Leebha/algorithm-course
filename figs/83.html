@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>变分推断深度推导 / MCMC（选修） · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>变分推断深度推导 / MCMC（选修） · C4 分层技术图解</h1><p>四层递进：整体架构 → 核心模块 → 内部计算 → 数学机制与业务落地。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。业务示例为门店转化率预测的贝叶斯线性回归：160 家门店、5 个参数（截距、距最近竞品距离、营业面积、写字楼客群、商圈客群），β 先验 N(0, 4I)，σ² 先验 InvGamma(3, 6)，测试门店 400 家。口径声明：全部数值由 Python 实算（numpy 1.26 / scipy 1.17）；精确后验由「σ² 一维数值积分 + 条件高斯」得到 6000 条独立同分布样本，非马氏链；MH、HMC 的步长按接受率 0.26 与 0.72 网格试调；维度实验在同样数据上追加 15 个无信息协变量，参数从 5 增至 20。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：写出积分 → 优化逼近或链式访问 → 诊断 → 区间进决策</span>
+      <span class="fig-q">核心问题：<b>同一个不可解积分，两条路的成本、产物与失效方式各自是什么</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">① 写清目标积分</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">联合密度可写</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">配分函数算不出</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">高维无法枚举</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">先问要什么</text><line x1="240" y1="155" x2="262" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="264" y="55" width="214" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="280" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">② 优化路：变分</text>
+<text x="280" y="118" font-size="13" fill="#1E293B">挑一族 q 分布</text>
+<text x="280" y="143" font-size="13" fill="#1E293B">最大化 ELBO</text>
+<text x="280" y="168" font-size="13" fill="#1E293B">KL 越小越好</text>
+<text x="280" y="193" font-size="13" fill="#1E293B">一次优化出结果</text><line x1="480" y1="155" x2="502" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="504" y="55" width="214" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="520" y="82" font-size="13.5" font-weight="700" fill="#0F766E">③ 采样路：马尔可夫链</text>
+<text x="520" y="118" font-size="13" fill="#1E293B">造一条马氏链</text>
+<text x="520" y="143" font-size="13" fill="#1E293B">平稳分布即目标</text>
+<text x="520" y="168" font-size="13" fill="#1E293B">肯等够长就对</text>
+<text x="520" y="193" font-size="13" fill="#1E293B">样本近似期望</text><line x1="720" y1="155" x2="742" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="744" y="55" width="214" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="760" y="82" font-size="13.5" font-weight="700" fill="#B45309">④ 诊断与证据</text>
+<text x="760" y="118" font-size="13" fill="#1E293B">ELBO 差多少</text>
+<text x="760" y="143" font-size="13" fill="#1E293B">R 值看是否混</text>
+<text x="760" y="168" font-size="13" fill="#1E293B">有效样本数多少</text>
+<text x="760" y="193" font-size="13" fill="#1E293B">散度看步长</text><line x1="960" y1="155" x2="982" y2="155" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/><rect x="984" y="55" width="218" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="1000" y="82" font-size="13.5" font-weight="700" fill="#15803D">⑤ 进决策</text>
+<text x="1000" y="118" font-size="13" fill="#1E293B">先得参数区间</text>
+<text x="1000" y="143" font-size="13" fill="#1E293B">换算预测区间</text>
+<text x="1000" y="168" font-size="13" fill="#1E293B">可与共形叠加</text>
+<text x="1000" y="193" font-size="13" fill="#1E293B">也可喂给因果</text><rect x="24" y="285" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#0F766E">分层边界：这一期回答什么、不回答什么</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">它回答：同一个后验、不假设可解时，是选一个分布去逼近它（变分），还是让链去访问它（采样）</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">它不回答：近似有多真。VI 只保证 KL 最小（且是局部），MCMC 只保证渐近正确，两者都没有有限样本证书</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">与第 79 期的关系：79 给直觉（后验宽度比 0.614、ELBO 差距即 KL），本期把 ELBO 与 CAVI 写全，并补上采样这一半</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">与第 81、82 期的关系：GP 闭式精确、共形有有限样本证书；VI 与采样是两种没有证书但可用的实用解</text><rect x="24" y="502" width="1178" height="191" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="529" font-size="13.5" font-weight="700" fill="#15803D">业务口径：竞品距离每近一公里，转化率提高几个点，误差多大</text>
+<text x="40" y="565" font-size="13" fill="#1E293B">用 VI 给参数区间：均值能对上（最大偏差 0.007 个百分点），但标准差只到真值的 0.40 与 0.45</text>
+<text x="40" y="590" font-size="13" fill="#1E293B">后果不显眼：自称九成的系数区间，实际只含 48.4% 与 54.4% 的后验质量，写进投决材料就是夸大置信</text>
+<text x="40" y="615" font-size="13" fill="#1E293B">用采样给参数区间：Gibbs 与精确参照的标准差比为 0.99 到 1.01，代价是换模型就要重调步长、重做诊断</text>
+<text x="40" y="640" font-size="13" fill="#1E293B">预测层反而一致：六种方法的 90% 预测区间覆盖在 0.875 到 0.880，宽度都在 12.0 上下</text>
+<text x="40" y="665" font-size="13" fill="#1E293B">读法：要解释系数就采样；只要预测和排序，VI 够用；两者都要，先采样定标，再拟合 VI 提速</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 核心模块：ELBO、平均场代价、CAVI、采样器、诊断证据链</span>
+      <span class="fig-q">核心问题：<b>五个部件各自负责哪一段，以及它们各自的失效条件</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">模块一：ELBO 是唯一目标</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">ELBO 等于对数边际似然减掉 KL 散度</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">最大化 ELBO 等价于最小化 q 到后验的 KL</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">关键在于它不需要配分函数，可估可导</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">于是变分推断把一道积分题改成一道优化题</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#0F766E">模块二：平均场假设的准确代价</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">q 拆成各坐标独立，只留对角信息</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">高斯模型下均值仍准，方差必窄</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">错的是协方差结构，不是高斯形式本身</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">换成全协方差 q，sd 比就回到 0.97 到 1.00</text><rect x="24" y="285" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="312" font-size="13.5" font-weight="700" fill="#B45309">模块三：CAVI 逐坐标闭式上升</text>
+<text x="40" y="348" font-size="13" fill="#1E293B">固定其余坐标，解该坐标的最优 q</text>
+<text x="40" y="373" font-size="13" fill="#1E293B">高斯似然下更新是闭式：精度与均值</text>
+<text x="40" y="398" font-size="13" fill="#1E293B">每步 ELBO 单调不减，收敛到局部最优</text>
+<text x="40" y="423" font-size="13" fill="#1E293B">本课 135 次收敛，最终 KL 15.46 纳特</text><rect x="620" y="285" width="582" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="636" y="312" font-size="13.5" font-weight="700" fill="#B45309">模块四：采样器三家</text>
+<text x="636" y="348" font-size="13" fill="#1E293B">Gibbs：轮流从全条件抽，共轭时可闭式</text>
+<text x="636" y="373" font-size="13" fill="#1E293B">MH：随机游走提议，接受率约 0.234 最优</text>
+<text x="636" y="398" font-size="13" fill="#1E293B">HMC：梯度加蛙跳，长轨迹少相关</text>
+<text x="636" y="423" font-size="13" fill="#1E293B">HMC 必须预条件，否则被条件数 169.9 锁死</text><rect x="24" y="512" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="539" font-size="13.5" font-weight="700" fill="#0F766E">模块五：诊断与证据链（三者缺一即无结论）</text>
+<text x="40" y="575" font-size="13" fill="#1E293B">R 值：分裂链后比较链间与链内方差，超过 1.01 说明没混；四条链各 500 次的 MH 给出 1.612</text>
+<text x="40" y="600" font-size="13" fill="#1E293B">有效样本数：按自相关衰减折算；MH 每千次只剩 8 个，预条件 HMC 得 665 个，共轭 Gibbs 得 306 个</text>
+<text x="40" y="625" font-size="13" fill="#1E293B">能量误差与散度：HMC 报散度为零才算可用；本课单位质量矩阵版本散度为零，但自相关仍达 0.864</text>
+<text x="40" y="650" font-size="13" fill="#1E293B">ELBO 差距：VI 报 KL 纳特数（15.46），这是它唯一的自检项；KL 是常数差，不能当误差上界</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 3</span><span class="fig-title">Level 3 · 内部计算：精确参照、两种变分、ELBO 与 KL、三种采样器、预测层与维度</span>
+      <span class="fig-q">核心问题：<b>同一后验下，逼近与采样的准确度、有效样本与真实代价各是多少</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="216" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#0F766E">计算一：设置与精确参照</text>
+<text x="40" y="118" font-size="13" fill="#1E293B">门店 160 家，参数 5 个：截距、竞品距离、面积、写字楼、商圈</text>
+<text x="40" y="143" font-size="13" fill="#1E293B">先验 β 服从 N(0, 4I)，σ² 服从 InvGamma(3, 6)</text>
+<text x="40" y="168" font-size="13" fill="#1E293B">精确参照：把 σ² 一维数值积分掉，β 条件高斯</text>
+<text x="40" y="193" font-size="13" fill="#1E293B">于是可抽 6000 条独立样本，完全没有马氏链</text>
+<text x="40" y="218" font-size="13" fill="#1E293B">精确后验：截距 13.39（sd 0.71）、竞品 -0.417（0.149）</text>
+<text x="40" y="243" font-size="13" fill="#1E293B">σ² 后验均值 12.91，标准差 1.49；log p(y) 为 -464.58</text><rect x="620" y="55" width="582" height="240" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#15803D">计算二：精确对两种变分</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">平均场均值几乎不动：最大偏差 0.007 个百分点</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">sd 比 0.396 / 0.449 / 0.977 / 0.810 / 0.847</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">自称九成的系数区间，实际只含 48.4% 与 54.4% 质量</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">全协方差 q：sd 比 0.972 到 0.999，几乎无损</text>
+<text x="636" y="218" font-size="13" fill="#1E293B">全协方差仍需 σ² 是点估计：它吞掉了这一层</text>
+<text x="636" y="243" font-size="13" fill="#1E293B">预测端：平均场 90% 区间覆盖 0.877、宽 12.00</text>
+<text x="636" y="268" font-size="13" fill="#1E293B">精确参照覆盖 0.875、宽 11.98，两者几乎无差</text><rect x="24" y="300" width="580" height="191" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="327" font-size="13.5" font-weight="700" fill="#B45309">计算三：ELBO 与 KL 的实际数值</text>
+<text x="40" y="363" font-size="13" fill="#1E293B">ELBO 从 -481.34 抬到 -480.04，135 次迭代</text>
+<text x="40" y="388" font-size="13" fill="#1E293B">log p(y) 为 -464.58，故最终 KL 等于 15.461 纳特</text>
+<text x="40" y="413" font-size="13" fill="#1E293B">KL 一旦收敛就是常数差，不随迭代继续缩</text>
+<text x="40" y="438" font-size="13" fill="#1E293B">它衡量的是被丢掉的近似差距，不是抽样噪声</text>
+<text x="40" y="463" font-size="13" fill="#1E293B">单调上升只证明优化在走，不证明近似正确</text><rect x="620" y="300" width="582" height="192" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="327" font-size="13.5" font-weight="700" fill="#B91C1C">计算四：三种采样器对账</text>
+<text x="636" y="361" font-size="11" fill="#1E293B">Gibbs：均值与 sd 比为 0.995 到 1.007，σ² 13.09 对 12.91</text>
+<text x="636" y="382" font-size="11" fill="#1E293B">MH：接受率 0.258，自相关 0.985，每千次 8 个有效</text>
+<text x="636" y="403" font-size="11" fill="#1E293B">HMC 单位质量：接受 0.931，但自相关仍 0.864</text>
+<text x="636" y="424" font-size="11" fill="#1E293B">HMC 预条件：接受 0.744，自相关 0.106，665 个有效</text>
+<text x="636" y="445" font-size="11" fill="#1E293B">按每千次的有效样本比，MH 比预条件 HMC 差 82 倍</text>
+<text x="636" y="466" font-size="11" fill="#1E293B">短链陷阱：四条链各 500 次的 R 值 1.612，两万次才 1.006</text><rect x="24" y="520" width="1178" height="166" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="547" font-size="13.5" font-weight="700" fill="#0F766E">计算五：预测层对账与维度效应</text>
+<text x="40" y="583" font-size="13" fill="#1E293B">预测层六种方法（精确、平均场、全协方差、Gibbs、MH、HMC）的 90% 覆盖为 0.875 到 0.880，宽度 11.98 到 12.12</text>
+<text x="40" y="608" font-size="13" fill="#1E293B">也就是说：平均场的错全部落在参数层，预测区间因为方差被 σ² 主导而看不出差别，选错指标就看不见错</text>
+<text x="40" y="633" font-size="13" fill="#1E293B">维度从 5 增到 20（追加 15 个无信息协变量）：MH 的有效样本从每千次 194.7 掉到 3.0，跌 65 倍</text>
+<text x="40" y="658" font-size="13" fill="#1E293B">同一维度下预条件 HMC 从 131.5 到 200，仍然可用；低维时随机游走反而更划算，高维时只有梯度法撑得住</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 4</span><span class="fig-title">Level 4 · 数学机制与业务落地</span>
+      <span class="fig-q">核心问题：<b>ELBO 怎么推、平均场为何变窄、诊断怎么读、四种推断的证书对照与阶段衔接</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 760" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="24" y="55" width="580" height="171" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="82" font-size="13.5" font-weight="700" fill="#B45309">ELBO 的三行推导</text>
+<text x="40" y="116" font-size="11" fill="#1E293B">由 Jensen 不等式：log p(y) 不小于这个期望</text>
+<text x="40" y="137" font-size="11" fill="#1E293B">期望内容是 log p(y,θ) 减 log q(θ)，对 q 求</text>
+<text x="40" y="158" font-size="11" fill="#1E293B">展开即恒等式 log p(y) 减 KL(q 与后验)</text>
+<text x="40" y="179" font-size="11" fill="#1E293B">所以 ELBO 的上界是常数，差距就是 KL</text>
+<text x="40" y="200" font-size="11" fill="#1E293B">CAVI 每步把 KL 压低，下界单调抬升</text><rect x="620" y="55" width="582" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="636" y="82" font-size="13.5" font-weight="700" fill="#1D4ED8">平均场为什么必然变窄</text>
+<text x="636" y="118" font-size="13" fill="#1E293B">对角假设等价于删掉后验精度矩阵的非对角项</text>
+<text x="636" y="143" font-size="13" fill="#1E293B">本课截距与竞品的后验相关为 -0.833</text>
+<text x="636" y="168" font-size="13" fill="#1E293B">删掉相关项，方差大约少掉相关平方那一块</text>
+<text x="636" y="193" font-size="13" fill="#1E293B">相关越强、参数越多，塌得越狠（0.396 与 0.449）</text><rect x="24" y="251" width="580" height="166" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="40" y="278" font-size="13.5" font-weight="700" fill="#B45309">有效样本数与 R 值的含义</text>
+<text x="40" y="314" font-size="13" fill="#1E293B">ESS 等于 n 除以（1 加两倍自相关和）</text>
+<text x="40" y="339" font-size="13" fill="#1E293B">随机游走步长一小，相关性接近 1，ESS 就接近 1</text>
+<text x="40" y="364" font-size="13" fill="#1E293B">R 值比链间与链内方差，短链会假性通过</text>
+<text x="40" y="389" font-size="13" fill="#1E293B">故诊断要报 ESS 与 R 值两项，单报一项等于没报</text><rect x="620" y="251" width="582" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="636" y="278" font-size="13.5" font-weight="700" fill="#B91C1C">四条落地纪律</text>
+<text x="636" y="314" font-size="13" fill="#1E293B">先问要不要解释系数：要，就用采样；不要，VI 够用</text>
+<text x="636" y="339" font-size="13" fill="#1E293B">VI 不能只报预测覆盖率，要报系数区间的真实质量</text>
+<text x="636" y="364" font-size="13" fill="#1E293B">采样必须报 R 值、有效样本数、接受率或散度三件事</text>
+<text x="636" y="389" font-size="13" fill="#1E293B">换模型、换数据、换维度，步长与诊断都要重做</text><rect x="24" y="447" width="1178" height="116" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="40" y="474" font-size="13.5" font-weight="700" fill="#15803D">四种推断的证书强度对照</text>
+<text x="40" y="510" font-size="13" fill="#1E293B">闭式精确（第 81 期 GP）：假设最硬，后验精确，无采样成本；变分（VI）：只有优化保证（ELBO 单调），无误差界</text>
+<text x="40" y="535" font-size="13" fill="#1E293B">采样（MCMC）：渐近正确，无有限样本证书，必须做诊断；共形（第 82 期）：有限样本证书，但不给参数后验、只保边际</text><rect x="24" y="600" width="1178" height="129" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="40" y="627" font-size="13.5" font-weight="700" fill="#0F766E">阶段衔接与下一阶段</text>
+<text x="40" y="661" font-size="11" fill="#1E293B">H 阶段收尾：76 到 78 期离散与链上的精确推断，79 到 81 期连续高维的近似与闭式，82 期有限样本证书，83 期两种无证书的实用解</text>
+<text x="40" y="682" font-size="11" fill="#1E293B">第 83 期把 79 期的直觉补成完整推导与可执行流程：ELBO → CAVI → 诊断 → 采样对账，H 阶段到此结束</text>
+<text x="40" y="703" font-size="11" fill="#1E293B">下一阶段 I（84 到 92 期）：空间统计与自相关、变异函数与 Kriging、点过程、时空图网络、多尺度与跨尺度迁移</text>
+    </svg>
+    <div class="fig-cap"></div>
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
