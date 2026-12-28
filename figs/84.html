@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>空间统计与空间自相关 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>空间统计与空间自相关 · C4 分层技术图解</h1><p>两层结构（v2）：架构与数据流 → 计算与数学机制。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。口径：100 家门店随机撒在 6×5 km 片区，转化率 8%–45%，k=6 最近邻权重并行标准化；全部数字由 numpy 1.26.4 实算（Moran’s I、999 次置换、LISA 条件置换、iid 与空间分块自助法）。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：坐标 → 权重 → 全局 I → 置换 → 局部簇</span>
+      <span class="fig-q">核心问题：<b>这批门店能不能当一个池子算平均、做验证、报区间</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 726" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="86" width="214" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="113" font-size="13.5" font-weight="700" fill="#0F766E">① 坐标与转化率</text>
+<text x="46" y="149" font-size="13" fill="#1E293B">100 家门店</text>
+<text x="46" y="174" font-size="13" fill="#1E293B">6×5 km 片区</text>
+<text x="46" y="199" font-size="13" fill="#1E293B">转化率 8–45%</text>
+<text x="46" y="224" font-size="13" fill="#1E293B">→ 距离矩阵 100×100</text>
+<text x="46" y="249" font-size="13" fill="#1E293B">缺坐标即失效</text>
+<line x1="246" y1="181" x2="262" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="264" y="86" width="214" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="280" y="113" font-size="13.5" font-weight="700" fill="#1D4ED8">② 空间权重 W</text>
+<text x="280" y="149" font-size="13" fill="#1E293B">kNN k=6</text>
+<text x="280" y="174" font-size="13" fill="#1E293B">或 800 m 带宽</text>
+<text x="280" y="199" font-size="13" fill="#1E293B">对称化后行标准化</text>
+<text x="280" y="224" font-size="13" fill="#1E293B">Σw_ij = 1</text>
+<text x="280" y="249" font-size="13" fill="#1E293B">孤点、邻居不均即崩</text>
+<line x1="480" y1="181" x2="496" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="498" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="514" y="113" font-size="13.5" font-weight="700" fill="#B45309">③ 全局 Moran’s I</text>
+<text x="514" y="149" font-size="13" fill="#1E293B">一个标量</text>
+<text x="514" y="174" font-size="13" fill="#1E293B">本课 0.3008</text>
+<text x="514" y="199" font-size="13" fill="#1E293B">&gt; 0 成片</text>
+<text x="514" y="224" font-size="13" fill="#1E293B">= 0 随机</text>
+<text x="514" y="249" font-size="13" fill="#1E293B">&lt; 0 棋盘</text>
+<line x1="714" y1="181" x2="730" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="732" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="748" y="113" font-size="13.5" font-weight="700" fill="#B45309">④ 置换检验</text>
+<text x="748" y="149" font-size="13" fill="#1E293B">打乱位置 999 次</text>
+<text x="748" y="174" font-size="13" fill="#1E293B">零分布 sd 0.052</text>
+<text x="748" y="199" font-size="13" fill="#1E293B">p = 0.001</text>
+<text x="748" y="224" font-size="13" fill="#1E293B">答“有没有”</text>
+<text x="748" y="249" font-size="13" fill="#1E293B">不答“有多强”</text>
+<line x1="948" y1="181" x2="964" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="966" y="86" width="214" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="982" y="113" font-size="13.5" font-weight="700" fill="#15803D">⑤ LISA 与决策</text>
+<text x="982" y="149" font-size="13" fill="#1E293B">每店 Ii 与 p_i</text>
+<text x="982" y="174" font-size="13" fill="#1E293B">高-高簇 25 家</text>
+<text x="982" y="199" font-size="13" fill="#1E293B">低-低 4 家</text>
+<text x="982" y="224" font-size="13" fill="#1E293B">落改造试点</text>
+<text x="982" y="249" font-size="13" fill="#1E293B">多重比较要校正</text>
+<rect x="30" y="320" width="580" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="347" font-size="13.5" font-weight="700" fill="#B91C1C">边界：这期回什么、不回什么</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">回：转化率在空间上是否成片，成片在哪几家店</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">回：汇总均值与区间该按什么单位重采样</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">不回：某块地改造后能提几个点（那是因果 96–102 的范围）</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">不回：相关多强才算强（没有跨场景通用阈值）</text>
+<rect x="670" y="320" width="538" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="686" y="347" font-size="13.5" font-weight="700" fill="#1D4ED8">与前后的接口</text>
+<text x="686" y="383" font-size="13" fill="#1E293B">接 77 期 MRF：这里只测相关，不建联合分布</text>
+<text x="686" y="408" font-size="13" fill="#1E293B">接 82 期共形：交换性一破，随机校准即偏乐观</text>
+<text x="686" y="433" font-size="13" fill="#1E293B">给 85 期 Kriging：变异函数先要这一步的成片证据</text>
+<text x="686" y="458" font-size="13" fill="#1E293B">给 91 期漂移：簇的位置会随商圈迁移而移动</text>
+<rect x="30" y="530" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="557" font-size="13.5" font-weight="700" fill="#15803D">业务口径与三个实测读数</text>
+<text x="46" y="593" font-size="13" fill="#1E293B">口径：100 家门店随机撒点，业态含社区店 30、写字楼店 34、商圈店 36，k=6 最近邻权重。</text>
+<text x="46" y="618" font-size="13" fill="#1E293B">全局：I = 0.3008，零假设期望 -0.0101，999 次置换均值 -0.0098、sd 0.0517，p = 0.001，z = 6.02。</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">局部：29 家显著（0.05），高-高 25 家、低-低 4 家；簇在片区中心，不按业态分。</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">结论：这批门店不是独立样本，任何“独立同分布”口径的区间与验证都要重算。</text>
+    </svg>
+
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 计算与数学机制：0.3008 怎么算出来，又怎么改区间</span>
+      <span class="fig-q">核心问题：<b>一个标量如何落到每家店与每个区间上</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 828" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="20" width="1178" height="129" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="47" font-size="13.5" font-weight="700" fill="#B45309">数学 1｜全局 I 与它的期望</text>
+<text x="46" y="81" font-size="11" fill="#1E293B">I = (n/S0)·ΣΣ w_ij z_i z_j / Σz_i²　　z_i = y_i − ȳ</text>
+<text x="46" y="102" font-size="11" fill="#1E293B">E[I] = −1/(n−1) = −0.0101；实测 0.3008，在零分布极右尾</text>
+<text x="46" y="123" font-size="11" fill="#1E293B">I 只度量成片程度；高值成片还是低值成片，要看局部</text>
+<rect x="30" y="162" width="1178" height="129" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="189" font-size="13.5" font-weight="700" fill="#B45309">数学 2｜置换检验：显著性从哪来</text>
+<text x="46" y="223" font-size="11" fill="#1E293B">把 y 在固定坐标上重排 999 次，每次重算 I，得零分布：均值 −0.0098、sd 0.0517</text>
+<text x="46" y="244" font-size="11" fill="#1E293B">p = (1 + #{I_perm ≥ I}) / (999 + 1) = 0.001；等价 z = (0.3008 + 0.0101) / 0.0517 = 6.02</text>
+<text x="46" y="265" font-size="11" fill="#1E293B">置换保住 y 的边缘分布、只破坏“位置—取值”的对应，所以它检验的正是位置有没有信息</text>
+<rect x="30" y="304" width="1178" height="129" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="331" font-size="13.5" font-weight="700" fill="#B45309">数学 3｜局部 LISA 与区间修正</text>
+<text x="46" y="365" font-size="11" fill="#1E293B">Ii = z_i·Σ_j w_ij z_j /(Σz²/n)，逐店条件置换 199 次得 p_i；29 家显著、高-高 25 家</text>
+<text x="46" y="386" font-size="11" fill="#1E293B">汇总均值的 90% 区间：iid 自助法 sd 0.387 → [26.08, 27.38]；空间分块 sd 0.829 → [25.25, 27.96]</text>
+<text x="46" y="407" font-size="11" fill="#1E293B">半宽从 0.65 拉到 1.36 个百分点（宽 2.08 倍）：同一批数据，重采样单位决定结论</text>
+<rect x="30" y="446" width="580" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="473" font-size="13.5" font-weight="700" fill="#1D4ED8">权重选择：结论不随权重翻转</text>
+<text x="46" y="509" font-size="13" fill="#1E293B">k=4：0.3014　　k=6：0.3008</text>
+<text x="46" y="534" font-size="13" fill="#1E293B">k=8：0.2977　　k=12：0.2866</text>
+<text x="46" y="559" font-size="13" fill="#1E293B">800 m 带宽（邻居 6.9）：0.2680</text>
+<text x="46" y="584" font-size="13" fill="#1E293B">1000 m 带宽（邻居 10.1）：0.2802</text>
+<text x="46" y="609" font-size="13" fill="#1E293B">六种权重都落在 0.27–0.30，只改小数位</text>
+<rect x="670" y="446" width="538" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="686" y="473" font-size="13.5" font-weight="700" fill="#B91C1C">两类误用与后果</text>
+<text x="686" y="509" font-size="13" fill="#1E293B">用 iid 区间：+0.80 个百分点被判显著（半宽 0.65）</text>
+<text x="686" y="534" font-size="13" fill="#1E293B">用分块区间：同一差异判为不显著（半宽 1.36）</text>
+<text x="686" y="559" font-size="13" fill="#1E293B">把聚集记在业态账上：商圈店 26.63 &lt; 写字楼 27.37</text>
+<text x="686" y="584" font-size="13" fill="#1E293B">商圈—社区仅差 0.58 个百分点，聚集由位置驱动</text>
+<rect x="30" y="648" width="1178" height="158" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="675" font-size="13.5" font-weight="700" fill="#15803D">四条纪律</text>
+<text x="46" y="710" font-size="12" fill="#1E293B">1 先画图再算 I：散点算出的 0.30 与带状算出的 0.30 不是一回事。</text>
+<text x="46" y="733" font-size="12" fill="#1E293B">2 置换次数 ≥ 999；p 报到 0.001 即到顶，不要写 p = 0.000。</text>
+<text x="46" y="756" font-size="12" fill="#1E293B">3 LISA 只用来挑候选试点，进预算前必须做多重比较校正与现场复核。</text>
+<text x="46" y="779" font-size="12" fill="#1E293B">4 空间相关一旦成立，区间、交叉验证、显著性检验的“独立样本”前提全部失效。</text>
+    </svg>
+
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

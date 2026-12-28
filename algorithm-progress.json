@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
-  "total_lessons": 102,
-  "published_lessons": 83,
-  "current_day": 83,
-  "latest_title": "变分推断深度推导 / MCMC（选修）",
-  "latest_url": "https://leebha.com/figs/83.html",
-  "updated_at": "2026-12-28T02:26:01+08:00",
+  "total_lessons": 112,
+  "published_lessons": 84,
+  "current_day": 84,
+  "latest_title": "空间统计与空间自相关",
+  "latest_url": "https://leebha.com/figs/84.html",
+  "updated_at": "2026-12-29T02:14:57+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
