@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>变异函数与 Kriging 插值 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>变异函数与 Kriging 插值 · C4 分层技术图解</h1><p>两层结构（v2）：架构与数据流 → 计算与数学机制。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。口径：12×10 km 片区 800 个点位，120 家作观测店、680 个点位真值已知（仿真评估）；指数变异函数拟合，普通 Kriging 与 IDW、近邻均值、全局均值对账；数字由 numpy 1.26.4 实算。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：坐标 → 变异函数 → 拟合 → OK 求解 → 面与方差</span>
+      <span class="fig-q">核心问题：<b>空铺位的转化率是多少，这个数能信到什么程度</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 726" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="86" width="214" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="113" font-size="13.5" font-weight="700" fill="#0F766E">① 坐标与转化率</text>
+<text x="46" y="149" font-size="13" fill="#1E293B">120 家观测店</text>
+<text x="46" y="174" font-size="13" fill="#1E293B">680 个待估点位</text>
+<text x="46" y="199" font-size="13" fill="#1E293B">12×10 km 片区</text>
+<text x="46" y="224" font-size="13" fill="#1E293B">转化率 9–39%</text>
+<text x="46" y="249" font-size="13" fill="#1E293B">缺坐标即失效</text>
+<line x1="246" y1="181" x2="262" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="264" y="86" width="214" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="280" y="113" font-size="13.5" font-weight="700" fill="#0F766E">② 实验变异函数</text>
+<text x="280" y="149" font-size="13" fill="#1E293B">配对 7140 对</text>
+<text x="280" y="174" font-size="13" fill="#1E293B">8 档滞后分箱</text>
+<text x="280" y="199" font-size="13" fill="#1E293B">半方差 γ(h)</text>
+<text x="280" y="224" font-size="13" fill="#1E293B">点数少则抖</text>
+<text x="280" y="249" font-size="13" fill="#1E293B">分箱粗则偏</text>
+<line x1="480" y1="181" x2="496" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="498" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="514" y="113" font-size="13.5" font-weight="700" fill="#B45309">③ 模型拟合</text>
+<text x="514" y="149" font-size="13" fill="#1E293B">块金 4.52</text>
+<text x="514" y="174" font-size="13" fill="#1E293B">基台 24.56</text>
+<text x="514" y="199" font-size="13" fill="#1E293B">变程 2.92 km</text>
+<text x="514" y="224" font-size="13" fill="#1E293B">R² = 0.911</text>
+<text x="514" y="249" font-size="13" fill="#1E293B">拟合是主观环节</text>
+<line x1="714" y1="181" x2="730" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="732" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="748" y="113" font-size="13.5" font-weight="700" fill="#B45309">④ OK 求解</text>
+<text x="748" y="149" font-size="13" fill="#1E293B">解 Σw = 1 的方程</text>
+<text x="748" y="174" font-size="13" fill="#1E293B">w 可正可负</text>
+<text x="748" y="199" font-size="13" fill="#1E293B">不是距离倒数</text>
+<text x="748" y="224" font-size="13" fill="#1E293B">800 点约 0.6 s</text>
+<text x="748" y="249" font-size="13" fill="#1E293B">点太密则病态</text>
+<line x1="948" y1="181" x2="964" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="966" y="86" width="214" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="982" y="113" font-size="13.5" font-weight="700" fill="#15803D">⑤ 输出面与方差</text>
+<text x="982" y="149" font-size="13" fill="#1E293B">μ 面 + sd 面</text>
+<text x="982" y="174" font-size="13" fill="#1E293B">sd 1.76–4.28</text>
+<text x="982" y="199" font-size="13" fill="#1E293B">90% 宽 10.9 pp</text>
+<text x="982" y="224" font-size="13" fill="#1E293B">空白区宽 14.0 pp</text>
+<text x="982" y="249" font-size="13" fill="#1E293B">只答未观测处</text>
+<rect x="30" y="320" width="580" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="347" font-size="13.5" font-weight="700" fill="#B91C1C">边界：这期回什么、不回什么</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">回：空铺位的转化率点估计，以及这个点的误差带</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">回：这个点估计能信到什么程度（方差面可查）</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">不回：改造后能提几个点（那是因果 96–102 的范围）</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">不回：把插值面当真值算 ROI，方差没进账就是假算</text>
+<rect x="670" y="320" width="538" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="686" y="347" font-size="13.5" font-weight="700" fill="#1D4ED8">与前后的接口</text>
+<text x="686" y="383" font-size="13" fill="#1E293B">接 84 期：先有成片证据，变异函数才有平台可回</text>
+<text x="686" y="408" font-size="13" fill="#1E293B">接 81 期：GP 的核里塞经纬度＝隐式变异函数</text>
+<text x="686" y="433" font-size="13" fill="#1E293B">给 86 期：客流事件密度面用同一套插值</text>
+<text x="686" y="458" font-size="13" fill="#1E293B">给 91 期：分布漂移会让整条变异函数抬升</text>
+<rect x="30" y="530" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="557" font-size="13.5" font-weight="700" fill="#15803D">业务口径与三个实测读数</text>
+<text x="46" y="593" font-size="13" fill="#1E293B">口径：12×10 km 片区 800 个点位，120 家作观测店、680 个点位真值已知（仿真评估，真实业务只能靠交叉验证近似）。</text>
+<text x="46" y="618" font-size="13" fill="#1E293B">变异函数：块金 4.52、基台 24.56、变程 2.92 km、R² 0.911；块金占基台 18.4%，短距离差异近两成是噪声。</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">精度：OK 3.571 &lt; IDW(k=8) 3.630 &lt; 近邻均值(k=6) 4.074 &lt; 全局均值 4.771（680 点 RMSE，单位百分点）。</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">结论：点估计只赢 IDW 1.6%，真正多出来的是方差面——宽度按邻居几何分配，不是全局一个数。</text>
+    </svg>
+
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 计算与数学机制：γ(h) 怎么拟合，权重与方差怎么解出来</span>
+      <span class="fig-q">核心问题：<b>一条衰减曲线如何同时给出点估计与误差带</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 884" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="20" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="47" font-size="13.5" font-weight="700" fill="#B45309">数学 1｜变异函数与三个参数</text>
+<text x="46" y="83" font-size="13" fill="#1E293B">γ(h) = ½·E[(y_i − y_j)^2]，h 为两点距离；本课 8 档分箱，最短档 0.2 km 处 γ = 7.61</text>
+<text x="46" y="108" font-size="13" fill="#1E293B">模型 γ(h) = c0 + (c − c0)·(1 − e^(-3h/a))：c0 块金、c 基台、a 变程，拟合得 4.52 / 24.56 / 2.92 km</text>
+<text x="46" y="133" font-size="13" fill="#1E293B">变程处协方差只剩 5%（e^-3 = 0.0498）：2.92 km 外的店按设计权重趋零，不是“远一点也算”</text>
+<rect x="30" y="172" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="199" font-size="13.5" font-weight="700" fill="#B45309">数学 2｜Kriging 方程组与它自带的方差</text>
+<text x="46" y="235" font-size="13" fill="#1E293B">解 Σ_j w_j·C(h_ij) + λ = C(h_i0)，且 Σ_j w_j = 1；λ 是保权重和为 1 的 Lagrange 乘子</text>
+<text x="46" y="260" font-size="13" fill="#1E293B">预测 μ = Σ w_j y_j；方差 σ² = C(0) − Σ w_j·C(h_j0) − λ，点与区间出自同一条曲线</text>
+<text x="46" y="285" font-size="13" fill="#1E293B">本课取 C(0) = 基台 − 块金 = 20.04（平滑口径，观测点残差中位 0.64）；取 C(0) = 基台则残差恒为 0，噪声照抄</text>
+<rect x="30" y="324" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="351" font-size="13.5" font-weight="700" fill="#B45309">数学 3｜区间宽度怎么分配，覆盖是否守约</text>
+<text x="46" y="387" font-size="13" fill="#1E293B">名义 90% 区间实测覆盖 87.8%（真参数 85.3%）；改用 ±1.645×全局 sd 4.96，覆盖 91.0% 但平均宽 16.3 个点</text>
+<text x="46" y="412" font-size="13" fill="#1E293B">sd 随最近邻距离：0–0.3 km 2.72、0.3–0.6 3.38、0.6–1.0 3.77、1.0–1.5 4.12，区间宽度同步放大 1.5 倍</text>
+<text x="46" y="437" font-size="13" fill="#1E293B">同一份方差面把“能不能信”变成可查的数：宽 10.9 的点可以押，宽 14.0 的点先补数据</text>
+<rect x="30" y="476" width="580" height="191" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="503" font-size="13.5" font-weight="700" fill="#1D4ED8">变程错 30%，错的是哪一部分</text>
+<text x="46" y="539" font-size="13" fill="#1E293B">变程 −30%（2.04 km）：RMSE 3.600、平均 sd 3.68</text>
+<text x="46" y="564" font-size="13" fill="#1E293B">拟合 2.92 km：RMSE 3.571、平均 sd 3.33</text>
+<text x="46" y="589" font-size="13" fill="#1E293B">变程 +30%（3.80 km）：RMSE 3.573、平均 sd 3.05</text>
+<text x="46" y="614" font-size="13" fill="#1E293B">点估计几乎不动（±0.03），区间宽度动 ±11%</text>
+<text x="46" y="639" font-size="13" fill="#1E293B">所以校验变异函数看区间，不看 RMSE</text>
+<rect x="670" y="476" width="538" height="212" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="686" y="503" font-size="13.5" font-weight="700" fill="#B91C1C">四个候选铺位的读数</text>
+<text x="686" y="539" font-size="13" fill="#1E293B">S1 (5.6,4.6)：μ 27.4，sd 3.0，P 0.79</text>
+<text x="686" y="564" font-size="13" fill="#1E293B">S2 (9.4,2.2)：μ 22.8，sd 3.4，P 0.26</text>
+<text x="686" y="589" font-size="13" fill="#1E293B">S3 (1.4,7.2)：μ 27.2，sd 3.0，P 0.77</text>
+<text x="686" y="614" font-size="13" fill="#1E293B">S3 最重一店权重 0.55，S1 仅 0.22</text>
+<text x="686" y="639" font-size="13" fill="#1E293B">S4 空白区：μ 23.6，sd 4.3，42% 权重在变程外</text>
+<text x="686" y="664" font-size="13" fill="#1E293B">S1/S3 点估计差 0.25，权重集中度差 2.5 倍</text>
+<rect x="30" y="700" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="727" font-size="13.5" font-weight="700" fill="#15803D">四条纪律</text>
+<text x="46" y="763" font-size="13" fill="#1E293B">1 先画变异函数再建模：8 档分箱、每档 ≥20 对；短档不够就别报块金，报出来的只是抖动。</text>
+<text x="46" y="788" font-size="13" fill="#1E293B">2 点估计比 IDW 只赢 1.6%，别指望插值提升精度；要提升只能加数据（106 期主动学习）。</text>
+<text x="46" y="813" font-size="13" fill="#1E293B">3 区间比点重要：宽 10.9 与宽 14.0 是两种决策，不是同一个排序的两个小数。</text>
+<text x="46" y="838" font-size="13" fill="#1E293B">4 插值面不是真值面：它把块金抹平了，任何 ROI 与回本测算都要把方差一起带进去。</text>
+    </svg>
+
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
