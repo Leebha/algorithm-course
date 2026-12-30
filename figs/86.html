@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>点过程与客流事件建模 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>点过程与客流事件建模 · C4 分层技术图解</h1><p>两层结构（v2）：架构与数据流 → 计算与数学机制。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。口径：3 家店（社区 / 写字楼 / 商圈）× 21 天 × 24 小时，共 1512 个店时、27908 条客流事件；每家店独立泊松强度模型加 NB2 过散，训练 14 天、检验 7 天；数字由 numpy 1.26.4 实算。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：事件流 → 强度场 → 拟合 → 过散诊断 → 输出与区间</span>
+      <span class="fig-q">核心问题：<b>这家店这个时段会来多少人，最多可能来多少</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 726" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="86" width="214" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="113" font-size="13.5" font-weight="700" fill="#0F766E">① 客流事件流</text>
+<text x="46" y="149" font-size="13" fill="#1E293B">27908 条事件</text>
+<text x="46" y="174" font-size="13" fill="#1E293B">坐标 + 时间戳</text>
+<text x="46" y="199" font-size="13" fill="#1E293B">3 店 × 504 店时</text>
+<text x="46" y="224" font-size="13" fill="#1E293B">缺时戳即失效</text>
+<text x="46" y="249" font-size="13" fill="#1E293B">按小时聚合</text>
+<line x1="246" y1="181" x2="262" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="264" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="280" y="113" font-size="13.5" font-weight="700" fill="#B45309">② 强度场 λ(x,t)</text>
+<text x="280" y="149" font-size="13" fill="#1E293B">乘法结构</text>
+<text x="280" y="174" font-size="13" fill="#1E293B">店 × 星期 × 小时</text>
+<text x="280" y="199" font-size="13" fill="#1E293B">λ = 基数×日×时</text>
+<text x="280" y="224" font-size="13" fill="#1E293B">暴露 = 时长</text>
+<text x="280" y="249" font-size="13" fill="#1E293B">漏暴露即高估</text>
+<line x1="480" y1="181" x2="496" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="498" y="86" width="214" height="181" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="514" y="113" font-size="13.5" font-weight="700" fill="#B45309">③ 泊松拟合</text>
+<text x="514" y="148" font-size="12" fill="#1E293B">log λ = β 因子</text>
+<text x="514" y="171" font-size="12" fill="#1E293B">30 参数 / 336 观测</text>
+<text x="514" y="194" font-size="12" fill="#1E293B">与真值 corr 0.990</text>
+<text x="514" y="217" font-size="12" fill="#1E293B">逐店独立拟合</text>
+<text x="514" y="240" font-size="12" fill="#1E293B">合并拟合削峰</text>
+<line x1="714" y1="181" x2="730" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="732" y="86" width="214" height="181" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="748" y="113" font-size="13.5" font-weight="700" fill="#B45309">④ 过散诊断</text>
+<text x="748" y="148" font-size="12" fill="#1E293B">var/mean 15–28</text>
+<text x="748" y="171" font-size="12" fill="#1E293B">扣剖面 φ 1.8–2.3</text>
+<text x="748" y="194" font-size="12" fill="#1E293B">θ 估计 22.0–22.9</text>
+<text x="748" y="217" font-size="12" fill="#1E293B">K 最近邻 2.6 倍</text>
+<text x="748" y="240" font-size="12" fill="#1E293B">只看均值必错</text>
+<line x1="948" y1="181" x2="964" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="966" y="86" width="214" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="982" y="113" font-size="13.5" font-weight="700" fill="#15803D">⑤ 输出与区间</text>
+<text x="982" y="149" font-size="13" fill="#1E293B">期望客流 μ</text>
+<text x="982" y="174" font-size="13" fill="#1E293B">NB2 90% 区间</text>
+<text x="982" y="199" font-size="13" fill="#1E293B">覆盖 0.915</text>
+<text x="982" y="224" font-size="13" fill="#1E293B">泊松口径 0.819</text>
+<text x="982" y="249" font-size="13" fill="#1E293B">峰均比 1.8–2.5</text>
+<rect x="30" y="320" width="580" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="347" font-size="13.5" font-weight="700" fill="#B91C1C">边界：这期回什么、不回什么</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">回：某店某时段期望客流是多少，区间多宽</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">回：峰值该排几个人、转化率分母的不确定性多大</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">不回：改造或调陈列能把客流提多少（那是因果 96–102）</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">不回：把期望客流当实际客流去算转化率点估计</text>
+<rect x="670" y="320" width="538" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="686" y="347" font-size="13.5" font-weight="700" fill="#1D4ED8">与前后的接口</text>
+<text x="686" y="383" font-size="13" fill="#1E293B">接 85 期：强度面可用 Kriging 摊到未观测点位</text>
+<text x="686" y="408" font-size="13" fill="#1E293B">接 84 期：空间成团会让同一片区各店客流联动</text>
+<text x="686" y="433" font-size="13" fill="#1E293B">给 87 期：事件随时空同步建图，才是时空 GNN 的输入</text>
+<text x="686" y="458" font-size="13" fill="#1E293B">给 111 期：区间进证书链，才轮到开店与排班决策</text>
+<rect x="30" y="530" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="557" font-size="13.5" font-weight="700" fill="#15803D">业务口径与三个实测读数</text>
+<text x="46" y="593" font-size="13" fill="#1E293B">口径：3 家店 × 21 天 × 24 小时 = 1512 个店时，27908 条事件；每店 30 参数，训练 14 天、检验 7 天。</text>
+<text x="46" y="618" font-size="13" fill="#1E293B">强度：逐店独立拟合 log 线性强度，与真值相关 0.990；三店合并拟合会把峰值削平，排班直接少一半人。</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">过散：原始 var/mean 15.1 / 19.8 / 28.4，扣掉时段剖面后只剩 φ 1.84 / 1.88 / 2.31，NB2 的 θ 约 22。</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">结论：期望客流是“平均数”，决策要的是“这个数能上到多高”——90% 区间覆盖 0.915，换成泊松口径只剩 0.819。</text>
+    </svg>
+
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 计算与数学机制：λ 怎么估，过散怎么进区间，成团怎么量化</span>
+      <span class="fig-q">核心问题：<b>一条强度函数如何变成排班人数与转化率的分母</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 884" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="20" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="47" font-size="13.5" font-weight="700" fill="#B45309">数学 1｜强度函数：λ(x,t) 怎么变成可拟合的模型</text>
+<text x="46" y="83" font-size="13" fill="#1E293B">泊松过程：P(N(A)=k) = e^(-Λ)·Λ^k / k!，Λ(A) = ∫_A λ(x,t) dx dt，A 为某店某时段</text>
+<text x="46" y="108" font-size="13" fill="#1E293B">对数似然 ℓ = Σ_i log λ(x_i,t_i) − Λ(A)；本课把 λ 取成 店×星期×小时 的乘法因子，即对数线性</text>
+<text x="46" y="133" font-size="13" fill="#1E293B">本课实测：每店 30 个参数、336 个训练店时，拟合 μ 与真值相关 0.990，峰均比 2.51 / 2.34 / 1.81</text>
+<rect x="30" y="172" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="199" font-size="13.5" font-weight="700" fill="#B45309">数学 2｜过散从哪来：泊松装不下“成团到访”</text>
+<text x="46" y="235" font-size="13" fill="#1E293B">泊松的硬约束是 Var = E：均值 63.5 的时段，标准差必须 8.0；实测三店 var/mean 15.1 / 19.8 / 28.4</text>
+<text x="46" y="260" font-size="13" fill="#1E293B">NB2：Var = μ + μ²/θ，θ 由训练期极大似然估得 22.9 / 22.0 / 22.6（真值 18），φ 落到 1.84 / 1.88 / 2.31</text>
+<text x="46" y="285" font-size="13" fill="#1E293B">90% 区间实测覆盖：NB2 0.915、泊松 0.819；宽度 14.5–23.3 vs 10.7–14.0，泊松把不确定性报窄了三成</text>
+<rect x="30" y="324" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="351" font-size="13.5" font-weight="700" fill="#B45309">数学 3｜空间上也不独立：K(d) 与 πd² 的比</text>
+<text x="46" y="387" font-size="13" fill="#1E293B">K(d) = |A|/(n(n−1)) × ΣΣ 1(d_ij ≤ d)；完全随机时 K(d) = πd²，比值 1 即无成团</text>
+<text x="46" y="412" font-size="13" fill="#1E293B">实测比值：0.03 km 2.60、0.06 km 2.49、0.10 km 2.22、0.15 km 1.82、0.22 km 1.43、0.45 km 0.95</text>
+<text x="46" y="437" font-size="13" fill="#1E293B">读法：短距离成团（同批人一起走），0.45 km 后回到随机——把事件条数当样本量，置信区间必然偏窄</text>
+<rect x="30" y="476" width="580" height="200" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="503" font-size="13.5" font-weight="700" fill="#1D4ED8">峰值口径 vs 日均口径：排班差一倍</text>
+<text x="46" y="538" font-size="12" fill="#1E293B">S1 社区店 8:00：μ 40.8，90% [25,59]</text>
+<text x="46" y="561" font-size="12" fill="#1E293B">S2 写字楼店 12:00：μ 45.1，90% [27,66]</text>
+<text x="46" y="584" font-size="12" fill="#1E293B">S3 商圈店 17:00：μ 63.5，90% [40,91]</text>
+<text x="46" y="607" font-size="12" fill="#1E293B">按 12 人/小时：日均口径 2 / 2 / 3 人</text>
+<text x="46" y="630" font-size="12" fill="#1E293B">按峰值口径：4 / 4 / 6 人</text>
+<text x="46" y="653" font-size="12" fill="#1E293B">S3 峰值超 91 人的概率 0.052，按日均排班必崩</text>
+<rect x="670" y="476" width="538" height="212" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="686" y="503" font-size="13.5" font-weight="700" fill="#B91C1C">转化率的分母：区间差一倍</text>
+<text x="686" y="539" font-size="13" fill="#1E293B">S2 18:00：μ 39.7，NB2 90% [24,58]</text>
+<text x="686" y="564" font-size="13" fill="#1E293B">成交 6 单，p = 15.1%，区间 [10.3%, 25.0%]</text>
+<text x="686" y="589" font-size="13" fill="#1E293B">泊松口径 N ∈ [30,50]，p ∈ [12.0%, 20.0%]</text>
+<text x="686" y="614" font-size="13" fill="#1E293B">同一份成交数据，区间宽度 14.7 vs 8.0 点</text>
+<text x="686" y="639" font-size="13" fill="#1E293B">窄区间会让人以为 A/B 有差异，其实只是噪声</text>
+<text x="686" y="664" font-size="13" fill="#1E293B">分母没区间，转化率就没有可比性</text>
+<rect x="30" y="700" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="727" font-size="13.5" font-weight="700" fill="#15803D">四条纪律</text>
+<text x="46" y="763" font-size="13" fill="#1E293B">1 先看 var/mean 再选分布：原始 15–28 倍里大半是时段剖面，扣完还剩 1.8–2.3 倍，仍不能用泊松。</text>
+<text x="46" y="788" font-size="13" fill="#1E293B">2 逐店拟合，不要合并：三店共用一套时段因子，峰被削平，排班与补货都会少算一半。</text>
+<text x="46" y="813" font-size="13" fill="#1E293B">3 报区间不报均值：峰值 μ 63.5 的背后是 [40,91]，排 4 人还是 6 人由区间上沿决定。</text>
+<text x="46" y="838" font-size="13" fill="#1E293B">4 成团即少样本：K(d) 比值 2.6 说明事件不独立，转化率与客单的置信区间都要按成团折算。</text>
+    </svg>
+
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
