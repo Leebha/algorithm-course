@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>时空图神经网络 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>时空图神经网络 · C4 分层技术图解</h1><p>两层结构（v2）：架构与数据流 → 计算与数学机制。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。口径：20 家店（社区 8 / 写字楼 7 / 商圈 5）× 28 天 × 24 小时 = 672 个店时；k=4 近邻建图，训练 21 天、检验 7 天；数字由 numpy 1.26.4 / scipy 1.17.1 实算。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：时空矩阵 → 建图 → 消息传递 → 时序联结 → 输出与误差</span>
+      <span class="fig-q">核心问题：<b>邻店同时段的异动，怎么变成本店下一小时的客流预测</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 726" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="86" width="214" height="181" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="113" font-size="13.5" font-weight="700" fill="#0F766E">① 时空样本矩阵</text>
+<text x="46" y="148" font-size="12" fill="#1E293B">20 节点 × 672 时刻</text>
+<text x="46" y="171" font-size="12" fill="#1E293B">节点 = 门店</text>
+<text x="46" y="194" font-size="12" fill="#1E293B">特征 = 自身近 3h</text>
+<text x="46" y="217" font-size="12" fill="#1E293B">目标 = 下一小时</text>
+<text x="46" y="240" font-size="12" fill="#1E293B">店型先验入特征</text>
+<line x1="246" y1="181" x2="262" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="264" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="280" y="113" font-size="13.5" font-weight="700" fill="#B45309">② 建图 A</text>
+<text x="280" y="147" font-size="11" fill="#1E293B">k=4 近邻连边</text>
+<text x="280" y="168" font-size="11" fill="#1E293B">A_ij = exp(-d²/2</text>
+<text x="280" y="189" font-size="11" fill="#1E293B">σ²)</text>
+<text x="280" y="210" font-size="11" fill="#1E293B">边权随距离衰减</text>
+<text x="280" y="231" font-size="11" fill="#1E293B">度归一化 Ahat</text>
+<text x="280" y="252" font-size="11" fill="#1E293B">非全连接</text>
+<line x1="480" y1="181" x2="496" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="498" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="514" y="113" font-size="13.5" font-weight="700" fill="#B45309">③ 空间消息传递</text>
+<text x="514" y="149" font-size="13" fill="#1E293B">聚合邻居上一小时</text>
+<text x="514" y="174" font-size="13" fill="#1E293B">Ahat H W</text>
+<text x="514" y="199" font-size="13" fill="#1E293B">1 跳 / 2 跳对比</text>
+<text x="514" y="224" font-size="13" fill="#1E293B">邻店异动传本店</text>
+<text x="514" y="249" font-size="13" fill="#1E293B">两跳增益有限</text>
+<line x1="714" y1="181" x2="730" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="732" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="748" y="113" font-size="13.5" font-weight="700" fill="#B45309">④ 时序联结</text>
+<text x="748" y="147" font-size="11" fill="#1E293B">自身 3h + 邻居 3h</text>
+<text x="748" y="168" font-size="11" fill="#1E293B"> ridge 闭式解</text>
+<text x="748" y="189" font-size="11" fill="#1E293B">β = (X′X+λI)⁻¹X′</text>
+<text x="748" y="210" font-size="11" fill="#1E293B">y</text>
+<text x="748" y="231" font-size="11" fill="#1E293B">空间与时序一起</text>
+<text x="748" y="252" font-size="11" fill="#1E293B">分开用会缺信号</text>
+<line x1="948" y1="181" x2="964" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="966" y="86" width="214" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="982" y="113" font-size="13.5" font-weight="700" fill="#15803D">⑤ 输出与误差</text>
+<text x="982" y="149" font-size="13" fill="#1E293B">下一小时客流 ŷ</text>
+<text x="982" y="174" font-size="13" fill="#1E293B">RMSE 6.05</text>
+<text x="982" y="199" font-size="13" fill="#1E293B">相关 0.720</text>
+<text x="982" y="224" font-size="13" fill="#1E293B">误差进排班补货</text>
+<text x="982" y="249" font-size="13" fill="#1E293B">报区间不只报点</text>
+<rect x="30" y="320" width="580" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="347" font-size="13.5" font-weight="700" fill="#B91C1C">边界：这期回什么、不回什么</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">回：结合邻店同时段联动，预测本店下一小时客流</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">回：哪类店更吃邻居信号、邻域该取几跳</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">不回：邻店冲击的因果传导（因果 21–26、96–102）</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">不回：未开业点位的客流（那是 85 期 Kriging）</text>
+<rect x="670" y="320" width="538" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="686" y="347" font-size="13.5" font-weight="700" fill="#1D4ED8">与前后的接口</text>
+<text x="686" y="383" font-size="13" fill="#1E293B">接 86 期：事件流聚成店时样本，是本期的输入矩阵</text>
+<text x="686" y="408" font-size="13" fill="#1E293B">接 84 期：空间自相关给出邻店联动的先验依据</text>
+<text x="686" y="433" font-size="13" fill="#1E293B">给 88 期：节点可上卷到 POI / AOI / 商圈层级</text>
+<text x="686" y="458" font-size="13" fill="#1E293B">给 93 期：线性聚合之上接注意力、时序卷积等变体</text>
+<rect x="30" y="530" width="1178" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="557" font-size="13.5" font-weight="700" fill="#15803D">业务口径与实测读数</text>
+<text x="46" y="593" font-size="13" fill="#1E293B">口径：20 店 × 672 时刻，k=4 边，训练 21 天、检验 7 天；预测目标为下一小时客流计数。</text>
+<text x="46" y="618" font-size="13" fill="#1E293B">对照 RMSE：持续 7.47 / AR1 6.78 / 1 跳 6.19 / 2 跳 6.15 / 时空 GNN 6.05；</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">相关度：0.632 → 0.720，GNN 为五法最高。</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">联动强度：邻居对冲击相关 0.051，随机对 0.019；商圈店最吃邻居信息（RMSE 较 AR1 降 15.1%）。</text>
+<text x="46" y="693" font-size="13" fill="#1E293B">结论：只看本店历史不够，邻店同时段的异动是本店下一小时的先行信号；两跳仅比一跳好 0.04，邻域深度饱和。</text>
+    </svg>
+
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 计算与数学机制：Ahat 怎么归一化，消息怎么聚合，过平滑怎么出现</span>
+      <span class="fig-q">核心问题：<b>一套图聚合如何给出各店型的误差降幅与失效边界</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 890" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="20" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="47" font-size="13.5" font-weight="700" fill="#B45309">数学 1｜图结构：边怎么定义、怎么归一化</text>
+<text x="46" y="83" font-size="13" fill="#1E293B">A_ij = exp(−d_ij²/2σ²)，仅当 j 落在 i 的 k=4 近邻；边权随距离衰减，远距离不连边</text>
+<text x="46" y="108" font-size="13" fill="#1E293B">归一化 Ahat = D⁻¹/² A D⁻¹/²，使消息聚合不受度数大小影响；D 为度对角矩阵</text>
+<text x="46" y="133" font-size="13" fill="#1E293B">实测：邻居对冲击相关 0.051，随机对 0.019——邻近节点确实共享更多扰动，建图有依据</text>
+<rect x="30" y="172" width="1178" height="141" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="199" font-size="13.5" font-weight="700" fill="#B45309">数学 2｜消息传递与预测层</text>
+<text x="46" y="235" font-size="13" fill="#1E293B">消息传递：H^(l+1) = σ(Ahat H^(l) W^(l))，邻居表征经归一化加权后聚合到本店</text>
+<text x="46" y="260" font-size="13" fill="#1E293B">预测层：ŷ_i,t = w·[自身近 3h, 邻居近 3h 聚合] + b；线性层用 ridge 闭式解 β=(X′X+λI)⁻¹X′y</text>
+<text x="46" y="285" font-size="13" fill="#1E293B">实测 RMSE：持续 7.47 / AR1 6.78 / 1 跳 6.19 / 2 跳 6.15 / GNN 6.05；GNN 与真值相关 0.720，五法最高</text>
+<rect x="30" y="334" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="361" font-size="13.5" font-weight="700" fill="#B45309">数学 3｜过平滑：层数堆得越深，节点越像</text>
+<text x="46" y="397" font-size="13" fill="#1E293B">逐层聚合后，计算两两节点表征的余弦相似度均值：l=0 −0.007、1 层 0.177、2 层 0.325、3 层 0.386、4 层 0.415</text>
+<text x="46" y="422" font-size="13" fill="#1E293B">相似度单调抬升，说明高层把不同店型压成相近表征；3 跳之后区分度下降，误差不再随层数改善</text>
+<text x="46" y="447" font-size="13" fill="#1E293B">读法：GNN 的容量在聚合方式与特征，不在盲目加深；边越密、层数越深，过平滑越快</text>
+<rect x="30" y="486" width="580" height="200" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="513" font-size="13.5" font-weight="700" fill="#1D4ED8">哪类店最吃邻居信号</text>
+<text x="46" y="548" font-size="12" fill="#1E293B">商圈店：RMSE 较 AR1 降 15.1%（8.55 → 7.26）</text>
+<text x="46" y="571" font-size="12" fill="#1E293B">社区店：降 10.2%（4.82 → 4.33）</text>
+<text x="46" y="594" font-size="12" fill="#1E293B">写字楼店：降 7.6%（7.75 → 7.16）</text>
+<text x="46" y="617" font-size="12" fill="#1E293B">商圈客流受共享动线与邻店引流带动最强</text>
+<text x="46" y="640" font-size="12" fill="#1E293B">两跳仅比一跳好 0.04，邻域深度已饱和</text>
+<text x="46" y="663" font-size="12" fill="#1E293B">新开店无邻居历史时，模型退化为 AR1 口径</text>
+<rect x="670" y="486" width="538" height="212" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="686" y="513" font-size="13.5" font-weight="700" fill="#B91C1C">误用后果与失效条件</text>
+<text x="686" y="549" font-size="13" fill="#1E293B">把 GNN 预测当因果归因：预测联动不等于邻店导致本店</text>
+<text x="686" y="574" font-size="13" fill="#1E293B">图边用相关关系而非距离 / 动线，误连会传错误信号</text>
+<text x="686" y="599" font-size="13" fill="#1E293B">层数过深触发过平滑，店型区分度被抹平</text>
+<text x="686" y="624" font-size="13" fill="#1E293B">邻店缺同时段数据时，聚合特征失真，预测偏保守</text>
+<text x="686" y="649" font-size="13" fill="#1E293B">外推到图外新店：没有邻居结构，只能退回自身历史</text>
+<text x="686" y="674" font-size="13" fill="#1E293B">基准漂移（91 期）未校正，模型在新时段会系统性偏</text>
+<rect x="30" y="710" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="737" font-size="13.5" font-weight="700" fill="#15803D">四条纪律</text>
+<text x="46" y="773" font-size="13" fill="#1E293B">1 先建图再传消息：边是按距离 / 动线定义的结构，不是把所有店连成全连接。</text>
+<text x="46" y="798" font-size="13" fill="#1E293B">2 空间与时序一起进：只传邻居空间滞后缺自身历史；只看自身，缺邻店先行信号。</text>
+<text x="46" y="823" font-size="13" fill="#1E293B">3 邻域深度有限：2 跳增益 0.04，再深主要是过平滑，不靠堆层数换精度。</text>
+<text x="46" y="848" font-size="13" fill="#1E293B">4 误差进决策：RMSE 6.05 是计数误差，高峰补货与排班按误差上沿留余量，不用点预测排满。</text>
+    </svg>
+
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>
