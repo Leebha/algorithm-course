@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>层级表示与多尺度学习 · C4 分层技术图解</title>
+<style>
+  :root{
+    --blue:#1D4ED8; --blue-dark:#1E3A8A; --teal:#0F766E; --amber:#B45309;
+    --green:#15803D; --red:#B91C1C; --slate:#0F172A; --text:#1E293B; --muted:#64748B; --line:#CBD5E1;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;padding:28px 20px;background:#F8FAFC;color:var(--text);
+       font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif;}
+  .page{max-width:1300px;margin:0 auto;}
+  .doc-head{border-bottom:3px solid var(--blue);padding-bottom:14px;margin-bottom:22px;}
+  .doc-head h1{font-size:26px;color:var(--slate);margin:0 0 6px;}
+  .doc-head p{margin:0;color:var(--muted);font-size:14px;line-height:1.7;}
+  .fig{background:#fff;border:1px solid var(--line);border-radius:12px;margin:0 0 34px;
+       box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;}
+  .fig-head{display:flex;align-items:baseline;gap:12px;padding:14px 20px 8px;flex-wrap:wrap;}
+  .fig-no{font-weight:700;color:var(--blue);font-size:15px;white-space:nowrap;}
+  .fig-title{font-weight:700;color:var(--slate);font-size:17px;}
+  .fig-q{margin-left:auto;font-size:12.5px;color:var(--muted);}
+  .fig-q b{color:var(--teal);}
+  .fig-svg{display:block;width:100%;height:auto;}
+  .fig-cap{padding:10px 20px 14px;color:var(--muted);font-size:13px;line-height:1.6;border-top:1px dashed var(--line);}
+  .fig-cap b{color:var(--slate);}
+  /* 移动端可读化（≤640px），桌面端不受影响 */
+  @media (max-width:640px){
+    html{-webkit-text-size-adjust:100%;}
+    body{padding:16px 12px;}
+    .page{max-width:100%;}
+    .doc-head{padding-bottom:12px;margin-bottom:16px;}
+    .doc-head h1{font-size:21px;line-height:1.4;}
+    .doc-head p{font-size:15px;line-height:1.75;}
+    .fig{border-radius:10px;margin-bottom:22px;overflow-x:auto;overflow-y:hidden;}
+    .fig-head{padding:12px 14px 8px;gap:8px;}
+    .fig-no{font-size:14px;}
+    .fig-title{font-size:15.5px;line-height:1.45;}
+    .fig-q{margin-left:0;font-size:13px;line-height:1.6;}
+    .fig-svg{width:1160px;max-width:none;height:auto;}
+    .fig-cap{padding:10px 14px 12px;font-size:14.5px;line-height:1.75;}
+  }
+</style></head><body>
+<style>.backbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;line-height:1.4;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif}.backbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600}.backbar a:hover{background:#EEF2FF;border-color:#C7D2FE}.backbar .sep{color:#94A3B8}.backbar .cur{color:#64748B}@media(max-width:640px){.backbar{font-size:12.5px;margin-bottom:12px}.backbar .cur{display:none}.backbar .sep{display:none}}.foot-back{display:flex;justify-content:center;margin:26px 0 6px}.foot-back a{display:inline-flex;align-items:center;gap:7px;padding:11px 24px;border-radius:10px;border:1px solid #C7D2FE;background:#fff;color:#1D4ED8;text-decoration:none;font-weight:600;font-size:14px}.foot-back a:hover{background:#EEF2FF}@media(max-width:640px){.foot-back{margin:20px 0 4px}.foot-back a{font-size:13.5px;padding:10px 20px}}</style><div class="page"><div class="backbar"><a href="https://leebha.com/index.html" target="_top">← 返回首页</a><span class="sep">/</span><span class="cur">算法学习专栏</span></div><div class="doc-head"><h1>层级表示与多尺度学习 · C4 分层技术图解</h1><p>两层结构（v2）：架构与数据流 → 计算与数学机制。配色：#1D4ED8 结构 / #0F766E 数据流 / #B45309 数学量 / #15803D 输出 / #B91C1C 警示。口径：40 家门店（POI）隶属 12 个 AOI / 商圈，隶属 4 个城市，30 天日客流指数；训练 21 天、检验 9 天，回看 7 天；数字由 numpy 1.26.4 实算。</p></div>  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 1</span><span class="fig-title">Level 1 · 整体架构：门店层 → AOI 层 → 城市层 → 双向联结 → 多尺度输出</span>
+      <span class="fig-q">核心问题：<b>门店之间的差异主要来自哪一层，冷启动时先验从哪来</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 726" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="86" width="214" height="190" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+<text x="46" y="113" font-size="13.5" font-weight="700" fill="#0F766E">① 门店层（POI）</text>
+<text x="46" y="149" font-size="13" fill="#1E293B">40 节点</text>
+<text x="46" y="174" font-size="13" fill="#1E293B">日客流指数</text>
+<text x="46" y="199" font-size="13" fill="#1E293B">自身 7 天历史</text>
+<text x="46" y="224" font-size="13" fill="#1E293B">店型先验入特征</text>
+<text x="46" y="249" font-size="13" fill="#1E293B">本地波动留在店级</text>
+<line x1="246" y1="181" x2="262" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="264" y="86" width="214" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="280" y="113" font-size="13.5" font-weight="700" fill="#1D4ED8">② AOI / 商圈层</text>
+<text x="280" y="149" font-size="13" fill="#1E293B">12 个商圈组</text>
+<text x="280" y="174" font-size="13" fill="#1E293B">本店上卷聚合</text>
+<text x="280" y="199" font-size="13" fill="#1E293B">ā_j = 店均值</text>
+<text x="280" y="224" font-size="13" fill="#1E293B">同商圈共享基线</text>
+<text x="280" y="249" font-size="13" fill="#1E293B">归属是硬约束</text>
+<line x1="480" y1="181" x2="496" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="498" y="86" width="214" height="190" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="514" y="113" font-size="13.5" font-weight="700" fill="#1D4ED8">③ 城市层</text>
+<text x="514" y="149" font-size="13" fill="#1E293B">4 个城市组</text>
+<text x="514" y="174" font-size="13" fill="#1E293B">再上卷到城市</text>
+<text x="514" y="199" font-size="13" fill="#1E293B">c̄_k = 组均值</text>
+<text x="514" y="224" font-size="13" fill="#1E293B">城市级大盘效应</text>
+<text x="514" y="249" font-size="13" fill="#1E293B">嵌套在 AOI 内</text>
+<line x1="714" y1="181" x2="730" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="732" y="86" width="214" height="190" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="748" y="113" font-size="13.5" font-weight="700" fill="#B45309">④ 双向联结</text>
+<text x="748" y="149" font-size="13" fill="#1E293B">底向上聚合</text>
+<text x="748" y="174" font-size="13" fill="#1E293B">顶向下先验下传</text>
+<text x="748" y="199" font-size="13" fill="#1E293B">层级表示 h_i</text>
+<text x="748" y="224" font-size="13" fill="#1E293B">粗粒度稳小样本</text>
+<text x="748" y="249" font-size="13" fill="#1E293B">只做单向丢信息</text>
+<line x1="948" y1="181" x2="964" y2="181" stroke="#0F172A" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="966" y="86" width="214" height="190" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="982" y="113" font-size="13.5" font-weight="700" fill="#15803D">⑤ 多尺度输出</text>
+<text x="982" y="147" font-size="11" fill="#1E293B">店 + AOI + 城市 + 邻</text>
+<text x="982" y="168" font-size="11" fill="#1E293B">域</text>
+<text x="982" y="189" font-size="11" fill="#1E293B">预测下一日指数</text>
+<text x="982" y="210" font-size="11" fill="#1E293B">冷启动先验</text>
+<text x="982" y="231" font-size="11" fill="#1E293B">冷启动 RMSE 2.52</text>
+<text x="982" y="252" font-size="11" fill="#1E293B">按样本量选粒度</text>
+<rect x="30" y="320" width="580" height="166" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="46" y="347" font-size="13.5" font-weight="700" fill="#B91C1C">边界：这期回什么、不回什么</text>
+<text x="46" y="383" font-size="13" fill="#1E293B">回：不同粒度上卷聚合、顶向下下传先验，冷启动借粗粒度估计</text>
+<text x="46" y="408" font-size="13" fill="#1E293B">回：哪一层解释门店间差异，店级日度波动留在哪一层</text>
+<text x="46" y="433" font-size="13" fill="#1E293B">不回：邻店或商圈的因果归因（因果 21–26、96–102）</text>
+<text x="46" y="458" font-size="13" fill="#1E293B">不回：未开业点位的空间插值（那是 85 期 Kriging）</text>
+<rect x="670" y="320" width="538" height="166" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="686" y="347" font-size="13.5" font-weight="700" fill="#1D4ED8">与前后的接口</text>
+<text x="686" y="383" font-size="13" fill="#1E293B">接 87 期：GNN 节点就是本期门店层，边提供邻域尺度</text>
+<text x="686" y="408" font-size="13" fill="#1E293B">接 85 期：未观测点位先上卷到 AOI，再由 Kriging 摊回</text>
+<text x="686" y="433" font-size="13" fill="#1E293B">给 89 期：多尺度信号分解与层级聚合互补使用</text>
+<text x="686" y="458" font-size="13" fill="#1E293B">给 92 期：跨城市 / 跨商圈的层级迁移与表示对齐</text>
+<rect x="30" y="530" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="557" font-size="13.5" font-weight="700" fill="#15803D">业务口径与实测读数</text>
+<text x="46" y="593" font-size="13" fill="#1E293B">口径：40 店 / 12 AOI / 4 城市，30 天日客流指数，训练 21 天、检验 9 天，回看窗口 7 天。</text>
+<text x="46" y="618" font-size="13" fill="#1E293B">全历史 RMSE：平层 1.739 / 加 AOI 1.729 / 加城市 1.742 / 加多尺度邻域 1.753；相关 0.927–0.930。</text>
+<text x="46" y="643" font-size="13" fill="#1E293B">横截面分解（店级 30 天均值）：城市层 60.1%、AOI 层 33.1%、店残差 6.9%——门店间差异主要在商圈与城市。</text>
+<text x="46" y="668" font-size="13" fill="#1E293B">结论：本店日度波动留在店级；冷启动没有本店历史时，层级先验把 RMSE 从 4.677 压到 2.523。</text>
+    </svg>
+
+  </div>
+  <div class="fig">
+    <div class="fig-head"><span class="fig-no">图 2</span><span class="fig-title">Level 2 · 计算与数学机制：聚合怎么卷、多尺度特征怎么组、冷启动先验怎么算</span>
+      <span class="fig-q">核心问题：<b>层级表示在全历史与冷启动两种场景下各贡献多少精度</b></span></div>
+    <svg class="fig-svg" viewBox="0 0 1280 890" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="#0F172A"/></marker></defs>
+<rect x="30" y="20" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="47" font-size="13.5" font-weight="700" fill="#B45309">数学 1｜层级聚合：底向上怎么卷，顶向下怎么传</text>
+<text x="46" y="83" font-size="13" fill="#1E293B">AOI 均值 ā_j = Σ_{i∈j} s_i / n_j；城市均值 c̄_k = Σ_{i∈k} s_i / n_k；归属关系店 → AOI → 城市</text>
+<text x="46" y="108" font-size="13" fill="#1E293B">顶向下先验：p_i = w0·s̄_i + w1·ā_j + w2·c̄_k；权重随本店样本量调整，历史越短越靠粗粒度</text>
+<text x="46" y="133" font-size="13" fill="#1E293B">嵌套方差分解（店级均值）：城市 60.1%、AOI（嵌套城市）33.1%、店残差 6.9%，层级效应解释主要横截面差异</text>
+<rect x="30" y="172" width="1178" height="135" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="199" font-size="13.5" font-weight="700" fill="#B45309">数学 2｜多尺度特征与预测层</text>
+<text x="46" y="234" font-size="12" fill="#1E293B">特征向量：[自身 7 天均值, AOI 7 天均值, 城市 7 天均值, 邻域 7 天均值, 店型哑变量]，线性 ridge 闭式解</text>
+<text x="46" y="257" font-size="12" fill="#1E293B">全历史对照 RMSE：平层 1.739 / +AOI 1.729 / +城市 1.742 / +邻域 1.753；相关 0.929 / 0.930 / 0.928 / 0.927</text>
+<text x="46" y="280" font-size="12" fill="#1E293B">读法：本店 7 天历史已含层级信号，全历史下粗层级增益很小；弱特征堆太多，RMSE 反而轻微抬升。</text>
+<rect x="30" y="334" width="1178" height="140" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+<text x="46" y="361" font-size="13.5" font-weight="700" fill="#B45309">数学 3｜冷启动：粗粒度先验补小样本</text>
+<text x="46" y="397" font-size="13" fill="#1E293B">检验期本店无历史：全局均值口径 RMSE 4.677；层级先验（0.5 AOI + 0.3 城市 + 0.2 全局）RMSE 2.523</text>
+<text x="46" y="422" font-size="13" fill="#1E293B">降幅 46.1%：新开店 / 新店型 / 缺数据时段，用同商圈与同城市基线代替本店均值</text>
+<text x="46" y="447" font-size="13" fill="#1E293B">边界：先验只能给基线水平，开业后的爬坡节奏与本地波动仍要靠店级数据补回来</text>
+<rect x="30" y="486" width="580" height="200" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="46" y="513" font-size="13.5" font-weight="700" fill="#1D4ED8">哪一层在起作用</text>
+<text x="46" y="548" font-size="12" fill="#1E293B">城市层解释门店间差异 60.1%</text>
+<text x="46" y="571" font-size="12" fill="#1E293B">AOI 层再解释 33.1%（嵌套城市内）</text>
+<text x="46" y="594" font-size="12" fill="#1E293B">店残差仅 6.9%</text>
+<text x="46" y="617" font-size="12" fill="#1E293B">日度波动仍留在店级，不往上卷</text>
+<text x="46" y="640" font-size="12" fill="#1E293B">店型均值：社区 19.2 / 写字楼 23.7 / 商圈 25.5</text>
+<text x="46" y="663" font-size="12" fill="#1E293B">城市效应 0.24–7.72，AOI 效应 −4.35–2.99</text>
+<rect x="670" y="486" width="538" height="212" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="686" y="513" font-size="13.5" font-weight="700" fill="#B91C1C">误用后果与失效条件</text>
+<text x="686" y="549" font-size="13" fill="#1E293B">店划错商圈：错误的 AOI / 城市先验被下传，基线整体偏移</text>
+<text x="686" y="574" font-size="13" fill="#1E293B">粗粒度替代本地波动：层级基线压不住店级日度起伏</text>
+<text x="686" y="599" font-size="13" fill="#1E293B">层级堆太满：全历史下加多尺度弱特征，RMSE 1.739 → 1.753</text>
+<text x="686" y="624" font-size="13" fill="#1E293B">城市大盘漂移未校正：旧城市先验在新时段系统性偏</text>
+<text x="686" y="649" font-size="13" fill="#1E293B">归属层级变动（搬迁 / 调区）：历史先验与新归属脱节</text>
+<text x="686" y="674" font-size="13" fill="#1E293B">因果联动不等于层级归属：先验相关不代表商圈导致本店</text>
+<rect x="30" y="710" width="1178" height="166" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="46" y="737" font-size="13.5" font-weight="700" fill="#15803D">四条纪律</text>
+<text x="46" y="773" font-size="13" fill="#1E293B">1 先分层再聚合：归属关系是硬约束，店 → AOI → 城市，不把跨组门店随便并组。</text>
+<text x="46" y="798" font-size="13" fill="#1E293B">2 双向都要做：底向上聚合邻域与组内信息，顶向下下传先验，只走单向会丢一层信号。</text>
+<text x="46" y="823" font-size="13" fill="#1E293B">3 按样本量选粒度：有本店历史用店级，无历史或缺数据时靠 AOI / 城市先验兜底。</text>
+<text x="46" y="848" font-size="13" fill="#1E293B">4 层级别堆太满：全历史下粗层级增益很小，弱特征加多了轻微过拟合，需按检验误差取舍。</text>
+    </svg>
+
+  </div><div class="foot-back"><a href="https://leebha.com/index.html" target="_top">← 返回门户首页</a></div>
+</div></body></html>

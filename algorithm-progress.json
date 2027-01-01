@@ -1,10 +1,10 @@
 {
   "title": "算法学习专栏",
   "total_lessons": 112,
-  "published_lessons": 87,
-  "current_day": 87,
-  "latest_title": "时空图神经网络",
-  "latest_url": "https://leebha.com/figs/87.html",
-  "updated_at": "2027-01-01T02:13:28+08:00",
+  "published_lessons": 88,
+  "current_day": 88,
+  "latest_title": "层级表示与多尺度学习（POI/AOI/商圈/城市）",
+  "latest_url": "https://leebha.com/figs/88.html",
+  "updated_at": "2027-01-02T02:13:13+08:00",
   "course_url": "https://leebha.com/algorithm.html"
 }
